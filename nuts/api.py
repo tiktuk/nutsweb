@@ -63,9 +63,35 @@ class BroadcastSchema(ModelSchema):
 
 
 # Endpoints
+from datetime import datetime
+from django.utils.timezone import make_aware
+from typing import Optional
+
 @api.get("/broadcasts", response=List[BroadcastSchema])
-def list_broadcasts(request):
-    return Broadcast.objects.select_related("episode", "episode__show", "channel").all()
+def list_broadcasts(request, date: Optional[str] = None, since: Optional[str] = None):
+    queryset = Broadcast.objects.select_related("episode", "episode__show", "channel")
+    
+    if date:
+        try:
+            filter_date = datetime.strptime(date, "%Y-%m-%d")
+            filter_date = make_aware(filter_date)
+            queryset = queryset.filter(
+                start_timestamp__date=filter_date.date()
+            )
+        except ValueError:
+            return []
+            
+    if since:
+        try:
+            since_date = datetime.strptime(since, "%Y-%m-%d")
+            since_date = make_aware(since_date)
+            queryset = queryset.filter(
+                start_timestamp__gte=since_date
+            )
+        except ValueError:
+            return []
+            
+    return queryset.all()
 
 
 @api.get("/broadcasts/{broadcast_id}", response=BroadcastSchema)

@@ -10,12 +10,25 @@ The API is available at `/api/v1.0/` (e.g. `http://localhost:8000/api/v1.0/`) wi
 
 ### Broadcasts
 
-#### List all broadcasts
+#### List broadcasts
 ```http
 GET /api/v1.0/broadcasts
 ```
 
-Returns a list of all broadcasts with their associated episodes, shows, and channels.
+Returns a list of broadcasts with their associated episodes, shows, and channels.
+
+Query Parameters:
+- `date` (optional): Filter broadcasts for a specific date (format: YYYY-MM-DD)
+- `since` (optional): Filter broadcasts since a specific date (format: YYYY-MM-DD)
+
+Examples:
+```bash
+# Get broadcasts for a specific date
+curl http://localhost:8000/api/v1.0/broadcasts?date=2024-01-15
+
+# Get broadcasts since a specific date
+curl http://localhost:8000/api/v1.0/broadcasts?since=2024-01-01
+```
 
 #### Get a specific broadcast
 ```http
