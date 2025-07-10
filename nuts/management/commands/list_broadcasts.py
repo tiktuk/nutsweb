@@ -26,19 +26,22 @@ class Command(BaseCommand):
         current_date = None
 
         for broadcast in broadcasts:
-            broadcast_date = broadcast.start_timestamp.date()
-            
+            # Convert timestamps to local time
+            local_start = timezone.localtime(broadcast.start_timestamp)
+            local_end = timezone.localtime(broadcast.end_timestamp)
+            broadcast_date = local_start.date()
+
             # Add day marker if we're on a new day
             if current_date != broadcast_date:
                 current_date = broadcast_date
                 self.stdout.write(
-                    self.style.NOTICE(f"\n=== {current_date.strftime('%A, %B %d, %Y')} ===\n")
+                    self.style.NOTICE(f"\n=== {local_start.strftime('%A, %B %d, %Y')} ===\n")
                 )
-            
+
             # Format and display broadcast info
-            start_time = broadcast.start_timestamp.strftime("%H:%M")
-            end_time = broadcast.end_timestamp.strftime("%H:%M")
-            
+            start_time = local_start.strftime("%H:%M")
+            end_time = local_end.strftime("%H:%M")
+
             self.stdout.write(
                 f"{start_time}-{end_time} | "
                 f"{broadcast.channel.name} | "
