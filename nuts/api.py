@@ -1,6 +1,8 @@
-from typing import List
+from datetime import datetime
+from typing import Optional
 
 from django.shortcuts import get_object_or_404
+from django.utils.timezone import make_aware
 from ninja import ModelSchema, NinjaAPI
 from taggit.models import Tag
 
@@ -23,7 +25,7 @@ class ChannelSchema(ModelSchema):
 
 
 class HostSchema(ModelSchema):
-    tags: List[TagSchema]
+    tags: list[TagSchema]
 
     class Meta:
         model = Host
@@ -35,8 +37,8 @@ class HostSchema(ModelSchema):
 
 
 class ShowSchema(ModelSchema):
-    hosts: List[HostSchema]
-    tags: List[TagSchema]
+    hosts: list[HostSchema]
+    tags: list[TagSchema]
 
     class Meta:
         model = Show
@@ -83,12 +85,8 @@ class BroadcastSchema(ModelSchema):
 
 
 # Endpoints
-from datetime import datetime
-from django.utils.timezone import make_aware
-from typing import Optional
-
-@api.get("/broadcasts", response=List[BroadcastSchema])
-def list_broadcasts(request, date: Optional[str] = None, since: Optional[str] = None):
+@api.get("/broadcasts", response=list[BroadcastSchema])
+def list_broadcasts(request, date: str | None = None, since: str | None = None):
     queryset = Broadcast.objects.select_related("episode", "episode__show", "channel")
     
     if date:
@@ -122,7 +120,7 @@ def get_broadcast(request, broadcast_id: int):
     )
 
 
-@api.get("/episodes", response=List[EpisodeSchema])
+@api.get("/episodes", response=list[EpisodeSchema])
 def list_episodes(request):
     return Episode.objects.select_related("show").prefetch_related("show__hosts", "show__tags").all()
 
@@ -135,7 +133,7 @@ def get_episode(request, episode_id: int):
     )
 
 
-@api.get("/shows", response=List[ShowSchema])
+@api.get("/shows", response=list[ShowSchema])
 def list_shows(request):
     return Show.objects.prefetch_related("hosts", "tags").all()
 
@@ -145,7 +143,7 @@ def get_show(request, show_id: int):
     return get_object_or_404(Show.objects.prefetch_related("hosts", "tags"), id=show_id)
 
 
-@api.get("/hosts", response=List[HostSchema])
+@api.get("/hosts", response=list[HostSchema])
 def list_hosts(request):
     return Host.objects.prefetch_related("tags").all()
 
