@@ -4,15 +4,24 @@ from .models import Show, Genre, Mood, Episode, AudioSource, Media, Channel, Bro
 
 @admin.register(Host)
 class HostAdmin(admin.ModelAdmin):
-    list_display = ["name", "created"]
+    list_display = ["name", "get_tags", "created"]
     search_fields = ["name", "bio"]
+    list_filter = ["tags"]
+
+    def get_tags(self, obj):
+        return ", ".join([t.name for t in obj.tags.all()])
+    get_tags.short_description = "Tags"
 
 
 @admin.register(Show)
 class ShowAdmin(admin.ModelAdmin):
-    list_display = ["name", "show_alias", "location_long", "created"]
+    list_display = ["name", "show_alias", "location_long", "get_tags", "created"]
     search_fields = ["name", "show_alias", "description"]
-    list_filter = ["location_short"]
+    list_filter = ["location_short", "tags"]
+
+    def get_tags(self, obj):
+        return ", ".join([t.name for t in obj.tags.all()])
+    get_tags.short_description = "Tags"
 
 
 @admin.register(Genre)

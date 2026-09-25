@@ -2,29 +2,43 @@ from typing import List
 from ninja import NinjaAPI, ModelSchema
 from django.shortcuts import get_object_or_404
 from .models import Broadcast, Episode, Show, Host, Channel
+from taggit.models import Tag
 
 api = NinjaAPI(version="1.0")
 
 
 # Schemas
+class TagSchema(ModelSchema):
+    class Meta:
+        model = Tag
+        fields = ["id", "name", "slug"]
+
+
 class ChannelSchema(ModelSchema):
-    class Config:
+    class Meta:
         model = Channel
-        model_fields = ["id", "name"]
+        fields = ["id", "name"]
 
 
 class HostSchema(ModelSchema):
-    class Config:
+    tags: List[TagSchema]
+
+    class Meta:
         model = Host
-        model_fields = ["id", "name", "bio", "image_url", "social_links"]
+        fields = ["id", "name", "bio", "image_url", "social_links"]
+
+    @staticmethod
+    def resolve_tags(obj):
+        return [{"id": tag.id, "name": tag.name, "slug": tag.slug} for tag in obj.tags.all()]
 
 
 class ShowSchema(ModelSchema):
     hosts: List[HostSchema]
+    tags: List[TagSchema]
 
-    class Config:
+    class Meta:
         model = Show
-        model_fields = [
+        fields = [
             "id",
             "name",
             "description",
@@ -35,13 +49,17 @@ class ShowSchema(ModelSchema):
             "intensity",
         ]
 
+    @staticmethod
+    def resolve_tags(obj):
+        return [{"id": tag.id, "name": tag.name, "slug": tag.slug} for tag in obj.tags.all()]
+
 
 class EpisodeSchema(ModelSchema):
     show: ShowSchema
 
-    class Config:
+    class Meta:
         model = Episode
-        model_fields = [
+        fields = [
             "id",
             "broadcast_title",
             "episode_alias",
@@ -57,9 +75,9 @@ class BroadcastSchema(ModelSchema):
     episode: EpisodeSchema
     channel: ChannelSchema
 
-    class Config:
+    class Meta:
         model = Broadcast
-        model_fields = ["id", "start_timestamp", "end_timestamp"]
+        fields = ["id", "start_timestamp", "end_timestamp"]
 
 
 # Endpoints
@@ -104,32 +122,32 @@ def get_broadcast(request, broadcast_id: int):
 
 @api.get("/episodes", response=List[EpisodeSchema])
 def list_episodes(request):
-    return Episode.objects.select_related("show").prefetch_related("show__hosts").all()
+    return Episode.objects.select_related("show").prefetch_related("show__hosts", "show__tags").all()
 
 
 @api.get("/episodes/{episode_id}", response=EpisodeSchema)
 def get_episode(request, episode_id: int):
     return get_object_or_404(
-        Episode.objects.select_related("show").prefetch_related("show__hosts"),
+        Episode.objects.select_related("show").prefetch_related("show__hosts", "show__tags"),
         id=episode_id,
     )
 
 
 @api.get("/shows", response=List[ShowSchema])
 def list_shows(request):
-    return Show.objects.prefetch_related("hosts").all()
+    return Show.objects.prefetch_related("hosts", "tags").all()
 
 
 @api.get("/shows/{show_id}", response=ShowSchema)
 def get_show(request, show_id: int):
-    return get_object_or_404(Show.objects.prefetch_related("hosts"), id=show_id)
+    return get_object_or_404(Show.objects.prefetch_related("hosts", "tags"), id=show_id)
 
 
 @api.get("/hosts", response=List[HostSchema])
 def list_hosts(request):
-    return Host.objects.all()
+    return Host.objects.prefetch_related("tags").all()
 
 
 @api.get("/hosts/{host_id}", response=HostSchema)
 def get_host(request, host_id: int):
-    return get_object_or_404(Host, id=host_id)
+    return get_object_or_404(Host.objects.prefetch_related("tags"), id=host_id)

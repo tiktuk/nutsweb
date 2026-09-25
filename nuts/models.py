@@ -1,5 +1,6 @@
 from django.db import models
 from django_extensions.db.models import TimeStampedModel
+from taggit.managers import TaggableManager
 
 
 class Host(TimeStampedModel):
@@ -7,6 +8,7 @@ class Host(TimeStampedModel):
     bio = models.TextField(blank=True)
     image_url = models.URLField(blank=True)
     social_links = models.JSONField(default=dict, blank=True)
+    tags = TaggableManager(blank=True)
 
     def __str__(self):
         return self.name
@@ -22,6 +24,7 @@ class Show(TimeStampedModel):
     location_long = models.CharField(max_length=255, blank=True)
     intensity = models.IntegerField(null=True, blank=True)
     hosts = models.ManyToManyField(Host, related_name="shows", blank=True)
+    tags = TaggableManager(blank=True)
 
     def __str__(self):
         return self.name
