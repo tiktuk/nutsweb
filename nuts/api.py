@@ -1,8 +1,10 @@
 from typing import List
-from ninja import NinjaAPI, ModelSchema
+
 from django.shortcuts import get_object_or_404
-from .models import Broadcast, Episode, Show, Host, Channel
+from ninja import ModelSchema, NinjaAPI
 from taggit.models import Tag
+
+from .models import Broadcast, Channel, Episode, Host, Show
 
 api = NinjaAPI(version="1.0")
 

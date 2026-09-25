@@ -1,5 +1,16 @@
 from django.contrib import admin
-from .models import Show, Genre, Mood, Episode, AudioSource, Media, Channel, Broadcast, Host
+
+from .models import (
+    AudioSource,
+    Broadcast,
+    Channel,
+    Episode,
+    Genre,
+    Host,
+    Media,
+    Mood,
+    Show,
+)
 
 
 @admin.register(Host)
