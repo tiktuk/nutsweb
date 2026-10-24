@@ -1,7 +1,7 @@
 from django.test import TestCase
 from django.utils import timezone
 from datetime import timedelta
-from .models import Channel, Host, Show, Episode, Broadcast
+from .models import Channel, Host, Show, Episode, Broadcast, Genre, Mood
 
 
 class ApiTests(TestCase):
@@ -160,3 +160,48 @@ class ApiTests(TestCase):
     def test_get_host_not_found(self):
         response = self.client.get("/api/v1.0/hosts/99999")
         self.assertEqual(response.status_code, 404)
+
+
+class GraphQLGenreFallbackTests(TestCase):
+    QUERY = "query($id: Int!) { episode(episodeId: $id) { genres { id } } }"
+
+    setUp = ApiTests.setUp
+
+    def genre_ids(self, episode):
+        response = self.client.post(
+            "/graphql/",
+            {"query": self.QUERY, "variables": {"id": episode.id}},
+            content_type="application/json",
+        )
+        return [g["id"] for g in response.json()["data"]["episode"]["genres"]]
+
+    def test_episode_genres_are_returned_as_is(self):
+        self.episode1.genres.add(Genre.objects.create(id="genres-jazz-modal", value="Modal"))
+        self.assertEqual(self.genre_ids(self.episode1), ["genres-jazz-modal"])
+
+    def test_episode_without_genres_falls_back_to_show_genres(self):
+        house = Genre.objects.create(id="genres-housetechno-house", value="House")
+        soul = Genre.objects.create(id="genres-soulrhythm-soul", value="Soul")
+        self.episode1.genres.add(house, soul)
+        other = Episode.objects.create(
+            show=self.show,
+            broadcast_title="Test Episode 3",
+            episode_alias="test-episode-3",
+            start_timestamp=self.now,
+            end_timestamp=self.now,
+            broadcast=self.now,
+        )
+        other.genres.add(house)
+        self.assertEqual(self.genre_ids(self.episode2), ["genres-housetechno-house", "genres-soulrhythm-soul"])
+
+    def test_episode_without_genres_on_show_without_genres(self):
+        self.assertEqual(self.genre_ids(self.episode2), [])
+
+    def test_episode_without_moods_falls_back_to_show_moods(self):
+        self.episode1.moods.add(Mood.objects.create(id="moods-lean-back", value="LEAN BACK"))
+        response = self.client.post(
+            "/graphql/",
+            {"query": "query($id: Int!) { episode(episodeId: $id) { moods { id } } }", "variables": {"id": self.episode2.id}},
+            content_type="application/json",
+        )
+        self.assertEqual(response.json()["data"]["episode"]["moods"], [{"id": "moods-lean-back"}])

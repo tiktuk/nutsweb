@@ -2,6 +2,7 @@ import json
 from datetime import datetime
 
 import strawberry
+from django.db.models import Count
 from django.utils.timezone import make_aware
 
 from .models import Broadcast, Channel, Episode, Genre, Host, Mood, Show
@@ -81,6 +82,15 @@ class GenreType:
         )
 
 
+def show_tags(model: type[Genre] | type[Mood], show: Show, limit: int = 3) -> list:
+    """The show's most used genres/moods, for episodes NTS didn't tag."""
+    return list(
+        model.objects.filter(episode__show=show)
+        .annotate(uses=Count("episode"))
+        .order_by("-uses", "id")[:limit]
+    )
+
+
 @strawberry.type
 class MoodType:
     id: str
@@ -120,8 +130,8 @@ class EpisodeType:
             broadcast=episode.broadcast,
             mixcloud_url=episode.mixcloud_url,
             show=ShowType.from_model(episode.show),
-            genres=[GenreType.from_model(genre) for genre in episode.genres.all()],
-            moods=[MoodType.from_model(mood) for mood in episode.moods.all()]
+            genres=[GenreType.from_model(genre) for genre in episode.genres.all() or show_tags(Genre, episode.show)],
+            moods=[MoodType.from_model(mood) for mood in episode.moods.all() or show_tags(Mood, episode.show)]
         )
 
 
