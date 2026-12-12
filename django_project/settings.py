@@ -195,3 +195,9 @@ ACCOUNT_USERNAME_REQUIRED = False
 ACCOUNT_AUTHENTICATION_METHOD = "email"
 ACCOUNT_EMAIL_REQUIRED = True
 ACCOUNT_UNIQUE_EMAIL = True
+
+# Healthchecks.io
+# https://healthchecks.io/docs/
+# Ping URL of the check that watches `manage.py fetch_current_broadcasts`.
+# Leave empty to disable pinging (e.g. in local development).
+HEALTHCHECKS_PING_URL = env.str("HEALTHCHECKS_PING_URL", "")

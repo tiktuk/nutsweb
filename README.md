@@ -99,6 +99,29 @@ $ docker compose exec web python manage.py createsuperuser
 # Load the site at http://127.0.0.1:8000 or http://127.0.0.1:8000/admin for the admin
 ```
 
+## Monitoring
+
+`manage.py fetch_current_broadcasts` (run by the `nutsweb-fetch.timer` systemd timer) pings
+[Healthchecks.io](https://healthchecks.io) after each run, so you get an alert if the fetch stops
+working or stops running altogether.
+
+1. Create a check in Healthchecks.io with period 30 minutes (matching the timer) and a grace period
+   of 5–10 minutes.
+2. Copy the check's ping URL, e.g. `https://hc-ping.com/<uuid>`, into `.env` on the server:
+
+   ```
+   HEALTHCHECKS_PING_URL=https://hc-ping.com/<uuid>
+   ```
+
+If you only have the project's Ping Key, use the slug form instead, e.g.
+`https://hc-ping.com/<ping-key>/nutsweb-fetch` (add `?create=1` to let the first ping create the check).
+Leave `HEALTHCHECKS_PING_URL` empty to disable pinging, which is the default for local development.
+
+The command sends `/start` when it begins, a success ping with a short summary when everything was
+saved, and `/fail` with the error message when the API call, the empty response or the database
+write fails. Failed runs also exit with a non-zero status, so `systemctl status nutsweb-fetch` and
+`journalctl -u nutsweb-fetch` show them too.
+
 ## Next Steps
 
 - Add environment variables. There are multiple packages but I personally prefer [environs](https://pypi.org/project/environs/).
