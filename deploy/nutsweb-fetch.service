@@ -1,13 +1,31 @@
 [Unit]
-Description=Unit for fetching data from NTS for the nutsweb service
+Description=Fetch current NTS broadcasts into nutsweb
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=oneshot
-# Same user and environment as nutsweb.service so both share db.sqlite3 safely.
-User=tuk
-WorkingDirectory=/home/tuk/projects/nutsweb
-EnvironmentFile=-/home/tuk/projects/nutsweb/.env
-ExecStart=/home/tuk/projects/nutsweb/.venv/bin/python manage.py fetch_current_broadcasts
+# Same user and state directory as nutsweb.service so both share db.sqlite3.
+User=nutsweb
+Group=nutsweb
+WorkingDirectory=/srv/nutsweb/app
+EnvironmentFile=/srv/nutsweb/app/.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/srv/nutsweb/app/.venv/bin/python manage.py fetch_current_broadcasts
 
+StateDirectory=nutsweb
+StateDirectoryMode=0750
+
+UMask=0027
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native

@@ -144,59 +144,76 @@ The iOS app uses `http://localhost:8000/graphql/` in Debug builds and
 in the Nuts to Soup app). Debug builds also show a Server menu in the Past Shows
 toolbar, so you can switch between localhost and production without rebuilding.
 
-## Server setup (nginx + HTTPS)
+## Server setup (dedicated user, nginx + HTTPS)
 
-Production runs directly on the server (no Docker): gunicorn under systemd on
-`127.0.0.1:8000`, with nginx in front.
+Production runs directly on the server (no Docker): gunicorn under systemd as a
+dedicated `nutsweb` system user on `127.0.0.1:8000`, with nginx in front.
 
-1. Point `nut-too-sweet.tiktuk.net` at the server with an A/AAAA DNS record.
-2. Install the app and its dependencies:
+| Path | Owner | Contents |
+|---|---|---|
+| `/srv/nutsweb/app` | `tuk` | git checkout, `.venv`, `.env` (`0640`, group `nutsweb`) |
+| `/var/lib/nutsweb` | `nutsweb` | `db.sqlite3`, `staticfiles/` |
+| `/opt/uv-python` | `root` | uv-managed CPython 3.13, shared and world-readable |
+| `/etc/systemd/system/` | `root` | `nutsweb.service`, `nutsweb-fetch.{service,timer}` |
+
+The service user owns only runtime state, so a compromised gunicorn cannot
+rewrite the code. Both units run as `nutsweb` from the same checkout, which is
+what lets them share `db.sqlite3` safely. The units are *copied* into
+`/etc/systemd/system/`, never symlinked into the checkout, so a `git pull`
+cannot change a live unit without a `daemon-reload`.
+
+1. Point `nut-too-sweet.tiktuk.net` at the server with an A record (and AAAA if
+   you use IPv6).
+2. On the server, as `tuk`:
 
    ```
-   cd /home/tuk/projects/nutsweb
-   uv sync --frozen --no-dev
-   .venv/bin/python manage.py migrate
-   .venv/bin/python manage.py collectstatic --noinput
-   ```
-3. Install the systemd units, then enable the web service and the fetch timer:
-
-   ```
-   sudo cp deploy/nutsweb.service deploy/nutsweb-fetch.service deploy/nutsweb-fetch.timer /etc/systemd/system/
-   sudo systemctl daemon-reload
-   sudo systemctl enable --now nutsweb.service nutsweb-fetch.timer
+   cd ~/projects/nutsweb
+   git pull
+   sudo deploy/install.sh
    ```
 
-   Both units run as `tuk` from `/home/tuk/projects/nutsweb`; edit `User=` and
-   `WorkingDirectory=` if the app lives elsewhere or should run as a dedicated user.
-4. Install `deploy/nginx.conf` as `/etc/nginx/sites-available/nut-too-sweet.tiktuk.net`,
-   symlink it into `/etc/nginx/sites-enabled/`, and reload nginx.
-5. Add a certificate: `sudo certbot --nginx -d nut-too-sweet.tiktuk.net`.
-6. On the server, set these in `.env`:
+   `install.sh` is idempotent. It creates the `nutsweb` user, moves the
+   checkout to `/srv/nutsweb/app`, moves `db.sqlite3` and `staticfiles/` to
+   `/var/lib/nutsweb`, installs `uv` plus a shared CPython 3.13 under
+   `/opt/uv-python`, rebuilds the venv with `uv sync --frozen --no-dev`, runs
+   `migrate` and `collectstatic`, and installs the units and the nginx site.
+   It also sets these keys in `.env`:
 
    ```
    DEBUG=False
-   SECRET_KEY=<real secret>
    ALLOWED_HOSTS=nut-too-sweet.tiktuk.net,localhost,127.0.0.1
    CSRF_TRUSTED_ORIGINS=https://nut-too-sweet.tiktuk.net
+   DATABASE_URL=sqlite:////var/lib/nutsweb/db.sqlite3
+   STATIC_ROOT=/var/lib/nutsweb/staticfiles
    ```
 
-7. Keep port 8000 firewalled/private; nginx should be the only public entry point.
+   `SECRET_KEY` is left untouched. Note the four slashes in `DATABASE_URL`:
+   `sqlite://` plus an absolute path.
 
-Logs live in the journal: `journalctl -u nutsweb -f` for the web app and
-`journalctl -u nutsweb-fetch` for the fetch job.
+3. Once DNS resolves, add the certificate:
+
+   ```
+   sudo /srv/nutsweb/app/deploy/install.sh --certbot
+   ```
+
+   (equivalent to `sudo certbot --nginx -d nut-too-sweet.tiktuk.net`). certbot
+   rewrites the nginx site in place to add TLS and the HTTP redirect.
+
+Port 8000 is bound to loopback only, so nginx is the sole public entry point
+and no firewall rule is needed for the app port.
+
+Logs live in the journal: `journalctl -u nutsweb -f` for gunicorn's access and
+error output, `journalctl -u nutsweb-fetch` for the fetch job.
 
 ### Deploying updates
 
 ```
-cd /home/tuk/projects/nutsweb
-git pull
-uv sync --frozen --no-dev
-.venv/bin/python manage.py migrate
-.venv/bin/python manage.py collectstatic --noinput
-sudo systemctl restart nutsweb.service
+/srv/nutsweb/app/deploy/deploy.sh
 ```
 
-The fetch timer runs the new code on its next tick; `sudo systemctl restart
+It pulls, re-syncs the venv on the shared interpreter, re-installs the units,
+runs `migrate` and `collectstatic` as `nutsweb`, and restarts the web unit. The
+fetch timer runs the new code on its next tick; `sudo systemctl restart
 nutsweb-fetch.timer` if you want to reset the schedule.
 
 ### Host maintenance
@@ -214,17 +231,15 @@ What it means for this project:
 - **Reboots need no action.** Both units are enabled, so `nutsweb.service` comes
   back on boot and `nutsweb-fetch.timer` fires 10s after boot, then every 30
   minutes.
-- **There is one `db.sqlite3`** shared by both units, which is why they run as
-  the same user from the same directory — keep it that way.
+- **There is one `db.sqlite3`**, in `/var/lib/nutsweb`, shared by both units.
+  That is why they run as the same user from the same checkout — keep it that
+  way.
+- **The venv belongs to the deploy user.** Run `uv sync` as `tuk` (or let
+  `deploy.sh` do it); running it as another user leaves files the service
+  cannot read.
 - **The fetch job is the part that must keep running.** If the site looks stale,
   check `systemctl list-timers nutsweb-fetch.timer` and
   `journalctl -u nutsweb-fetch -n 50` before looking anywhere else.
-
-State as of 2026-12-13: the checkout at `/home/tuk/projects/nutsweb` on `aspas`
-has the venv and `.env`, and the two fetch units are installed and firing. The
-gunicorn unit (`nutsweb.service`) is not installed there and
-`nut-too-sweet.tiktuk.net` has no A record yet, so the steps above are still
-the plan for going live rather than a description of what is serving today.
 
 ## Next Steps
 

@@ -1,17 +1,41 @@
 [Unit]
-Description=Gunicorn service for the nutsweb Django app
+Description=nutsweb: gunicorn for the Django app
 After=network.target
 
 [Service]
-# Change User and WorkingDirectory if the app lives elsewhere or runs as a
-# dedicated user.
-User=tuk
-WorkingDirectory=/home/tuk/projects/nutsweb
-EnvironmentFile=-/home/tuk/projects/nutsweb/.env
-ExecStart=/home/tuk/projects/nutsweb/.venv/bin/gunicorn django_project.wsgi:application --bind 127.0.0.1:8000 --workers 2
+# The service user owns /var/lib/nutsweb (db + static), never the checkout.
+# Code lives in /srv/nutsweb/app, owned by tuk, read-only to this unit.
+User=nutsweb
+Group=nutsweb
+WorkingDirectory=/srv/nutsweb/app
+EnvironmentFile=/srv/nutsweb/app/.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/srv/nutsweb/app/.venv/bin/gunicorn django_project.wsgi:application \
+          --bind 127.0.0.1:8000 \
+          --workers 2 \
+          --access-logfile - \
+          --error-logfile -
 ExecReload=/bin/kill -HUP $MAINPID
-Restart=always
+Restart=on-failure
 RestartSec=3
+
+# sqlite lives here; systemd creates it owned by User= with this mode.
+StateDirectory=nutsweb
+StateDirectoryMode=0750
+
+UMask=0027
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
 
 [Install]
 WantedBy=multi-user.target
