@@ -162,8 +162,14 @@ systemctl restart nutsweb.service
 systemctl start nutsweb-fetch.timer
 
 say "nginx"
-install -m 0644 "$APP_DIR/deploy/nginx.conf" "/etc/nginx/sites-available/$DOMAIN"
-ln -sfn "/etc/nginx/sites-available/$DOMAIN" "/etc/nginx/sites-enabled/$DOMAIN"
+NGINX_SITE=/etc/nginx/sites-available/$DOMAIN
+if [ -f "$NGINX_SITE" ]; then
+	# certbot rewrites this file in place to add TLS; never clobber it.
+	echo "keeping existing $NGINX_SITE"
+else
+	install -m 0644 "$APP_DIR/deploy/nginx.conf" "$NGINX_SITE"
+fi
+ln -sfn "$NGINX_SITE" "/etc/nginx/sites-enabled/$DOMAIN"
 nginx -t
 systemctl reload nginx
 

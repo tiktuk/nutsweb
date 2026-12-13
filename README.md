@@ -197,7 +197,9 @@ cannot change a live unit without a `daemon-reload`.
    ```
 
    (equivalent to `sudo certbot --nginx -d nut-too-sweet.tiktuk.net`). certbot
-   rewrites the nginx site in place to add TLS and the HTTP redirect.
+   rewrites the nginx site in place to add TLS and the HTTP redirect. The
+   installer only writes that site file when it does not exist, so re-running
+   it later will not wipe certbot's TLS block.
 
 Port 8000 is bound to loopback only, so nginx is the sole public entry point
 and no firewall rule is needed for the app port.
