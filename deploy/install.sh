@@ -101,14 +101,16 @@ say "database and static files"
 if [ -f "$APP_DIR/db.sqlite3" ] && [ ! -f "$STATE_DIR/db.sqlite3" ]; then
 	mv "$APP_DIR/db.sqlite3" "$STATE_DIR/db.sqlite3"
 fi
-if [ -f "$STATE_DIR/db.sqlite3" ]; then
-	chown "$APP_USER:$APP_USER" "$STATE_DIR/db.sqlite3"
-	chmod 0640 "$STATE_DIR/db.sqlite3"
-fi
 if [ -d "$APP_DIR/staticfiles" ] && [ ! -d "$STATE_DIR/staticfiles" ]; then
 	mv "$APP_DIR/staticfiles" "$STATE_DIR/staticfiles"
 fi
 install -d -m 0750 -o "$APP_USER" -g "$APP_USER" "$STATE_DIR/staticfiles"
+# mv keeps the original owner on the whole tree; collectstatic --clear runs as
+# $APP_USER and must be able to delete it, so hand it over recursively.
+chown -R "$APP_USER:$APP_USER" "$STATE_DIR"
+if [ -f "$STATE_DIR/db.sqlite3" ]; then
+	chmod 0640 "$STATE_DIR/db.sqlite3"
+fi
 ls -la "$STATE_DIR"
 
 say "uv"
@@ -126,7 +128,10 @@ if ! git -C "$APP_DIR" diff --quiet -- uv.lock; then
 	git -C "$APP_DIR" checkout -- uv.lock
 fi
 # Rebuild on the uv-managed interpreter, not on tuk's linuxbrew Python.
-rm -rf "$APP_DIR/.venv"
+if [ -f "$APP_DIR/.venv/pyvenv.cfg" ] &&
+	! grep -q "^home = $UV_PYTHON_DIR/" "$APP_DIR/.venv/pyvenv.cfg"; then
+	rm -rf "$APP_DIR/.venv"
+fi
 sudo -u "$DEPLOY_USER" -H env UV_PYTHON_INSTALL_DIR="$UV_PYTHON_DIR" \
 	bash -c "cd '$APP_DIR' && '$UV_BIN' sync --frozen --no-dev --python $PY_VERSION"
 "$APP_DIR/.venv/bin/python" --version
