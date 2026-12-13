@@ -218,6 +218,34 @@ runs `migrate` and `collectstatic` as `nutsweb`, and restarts the web unit. The
 fetch timer runs the new code on its next tick; `sudo systemctl restart
 nutsweb-fetch.timer` if you want to reset the schedule.
 
+### Backups
+
+`nutsweb-backup.timer` runs `deploy/backup_db.py` nightly at 03:30 (and after
+boot if a run was missed, e.g. the 04:00 kernel reboot). It uses SQLite's
+online backup API, so it is safe while the app and the fetch job are writing;
+each copy is checked with `PRAGMA integrity_check`, gzipped into
+`/var/backups/nutsweb`, and the last 14 are kept.
+
+```
+sudo systemctl start nutsweb-backup.service   # run one now
+sudo ls -lh /var/backups/nutsweb
+journalctl -u nutsweb-backup
+```
+
+Restore:
+
+```
+sudo systemctl stop nutsweb.service nutsweb-fetch.timer
+gunzip -c /var/backups/nutsweb/db-<stamp>.sqlite3.gz | sudo tee /var/lib/nutsweb/db.sqlite3 >/dev/null
+sudo chown nutsweb:nutsweb /var/lib/nutsweb/db.sqlite3
+sudo chmod 0640 /var/lib/nutsweb/db.sqlite3
+sudo systemctl start nutsweb.service nutsweb-fetch.timer
+```
+
+These are local backups: they cover a bad migration or a wrong `DELETE`, not
+the loss of the droplet. A DigitalOcean snapshot (or an rsync to another host)
+covers that.
+
 ### Host maintenance
 
 The app runs on a shared Debian 12 host that serves several other sites, so

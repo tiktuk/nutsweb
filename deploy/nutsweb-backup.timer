@@ -1,0 +1,12 @@
+[Unit]
+Description=Nightly nutsweb database backup
+
+[Timer]
+# 03:30, ahead of the 04:00 reboot window used for kernel updates.
+OnCalendar=*-*-* 03:30:00
+# Run the missed backup after boot instead of skipping it.
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

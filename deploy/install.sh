@@ -154,12 +154,23 @@ say "systemd units"
 install -m 0644 "$APP_DIR/deploy/nutsweb.service" /etc/systemd/system/nutsweb.service
 install -m 0644 "$APP_DIR/deploy/nutsweb-fetch.service" /etc/systemd/system/nutsweb-fetch.service
 install -m 0644 "$APP_DIR/deploy/nutsweb-fetch.timer" /etc/systemd/system/nutsweb-fetch.timer
+install -m 0644 "$APP_DIR/deploy/nutsweb-backup.service" /etc/systemd/system/nutsweb-backup.service
+install -m 0644 "$APP_DIR/deploy/nutsweb-backup.timer" /etc/systemd/system/nutsweb-backup.timer
+install -d -m 0750 -o "$APP_USER" -g "$APP_USER" /var/backups/nutsweb
 systemctl daemon-reload
-systemctl enable nutsweb.service nutsweb-fetch.timer
+systemctl enable nutsweb.service nutsweb-fetch.timer nutsweb-backup.timer
 # restart, not enable --now: on a re-run the unit is already active and
 # enable --now would leave the old process running the old unit.
 systemctl restart nutsweb.service
 systemctl start nutsweb-fetch.timer
+systemctl start nutsweb-backup.timer
+
+say "first backup"
+if systemctl start nutsweb-backup.service; then
+	journalctl -u nutsweb-backup -n 1 --no-pager -q
+else
+	echo "warning: the first backup failed; see journalctl -u nutsweb-backup" >&2
+fi
 
 say "nginx"
 NGINX_SITE=/etc/nginx/sites-available/$DOMAIN
@@ -200,6 +211,7 @@ Next:
       sudo $APP_DIR/deploy/install.sh --certbot
   - logs: journalctl -u nutsweb -f   /   journalctl -u nutsweb-fetch
   - updates: $APP_DIR/deploy/deploy.sh   (as $DEPLOY_USER)
+  - backups: /var/backups/nutsweb, nightly at 03:30 (journalctl -u nutsweb-backup)
   - the old /home/tuk/projects/nutsweb is gone; this checkout now lives in
     $APP_DIR
 EOF

@@ -1,0 +1,38 @@
+[Unit]
+Description=Back up the nutsweb SQLite database
+After=nutsweb.service
+
+[Service]
+Type=oneshot
+User=nutsweb
+Group=nutsweb
+WorkingDirectory=/srv/nutsweb/app
+EnvironmentFile=/srv/nutsweb/app/.env
+ExecStart=/srv/nutsweb/app/.venv/bin/python /srv/nutsweb/app/deploy/backup_db.py
+
+StateDirectory=nutsweb
+StateDirectoryMode=0750
+# Backups live outside the state directory; systemd mounts it writable here.
+ReadWritePaths=/var/backups/nutsweb
+
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
