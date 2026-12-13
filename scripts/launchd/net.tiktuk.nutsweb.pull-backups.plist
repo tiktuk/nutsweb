@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Daily pull of the nutsweb database backups, with a macOS notification when
+  the run finishes. Install:
+
+    cp scripts/launchd/net.tiktuk.nutsweb.pull-backups.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.tiktuk.nutsweb.pull-backups.plist
+
+  Run it once now:
+
+    launchctl kickstart -k gui/$(id -u)/net.tiktuk.nutsweb.pull-backups
+
+  Log: ~/Library/Logs/nutsweb-pull-backups.log
+
+  The path below is this checkout; update it if the repo moves.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>net.tiktuk.nutsweb.pull-backups</string>
+
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/bash</string>
+		<string>/Users/tuk/Output/Eksperimenter/029 NTS Now Playing/nutsweb/scripts/pull_backups.sh</string>
+	</array>
+
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>NOTIFY</key>
+		<string>1</string>
+		<key>PATH</key>
+		<string>/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Hour</key>
+		<integer>9</integer>
+		<key>Minute</key>
+		<integer>0</integer>
+	</dict>
+
+	<key>RunAtLoad</key>
+	<false/>
+
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>LowPriorityIO</key>
+	<true/>
+
+	<key>StandardInPath</key>
+	<string>/dev/null</string>
+	<key>StandardOutPath</key>
+	<string>/Users/tuk/Library/Logs/nutsweb-pull-backups.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/tuk/Library/Logs/nutsweb-pull-backups.log</string>
+</dict>
+</plist>

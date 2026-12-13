@@ -200,7 +200,8 @@ say "smoke test"
 code=
 for _ in $(seq 1 10); do
 	code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" http://127.0.0.1/ || true)
-	[ "$code" = 200 ] && break
+	# 200 before certbot, 301 once it redirects to HTTPS.
+	case "$code" in 2*|3*) break ;; esac
 	sleep 1
 done
 echo "GET / (Host: $DOMAIN) -> ${code:-no answer}"

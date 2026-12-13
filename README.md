@@ -269,6 +269,28 @@ RETENTION_DAYS=90 ./scripts/pull_backups.sh   # keep 90 days locally
 It pulls only `db-*.sqlite3.gz`, verifies the newest file's gzip container, and
 prunes local copies older than `RETENTION_DAYS` (default 30).
 
+To run it daily with a notification, install the LaunchAgent (the path inside
+the plist points at this checkout; edit it if the repo moves):
+
+```
+cp scripts/launchd/net.tiktuk.nutsweb.pull-backups.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.tiktuk.nutsweb.pull-backups.plist
+launchctl kickstart -k gui/$(id -u)/net.tiktuk.nutsweb.pull-backups   # run once now
+```
+
+It fires at 09:00 daily (missed runs happen when the Mac wakes), logs to
+`~/Library/Logs/nutsweb-pull-backups.log`, and posts a macOS notification
+whether the run succeeds or fails (`NOTIFY=1`).
+
+Two macOS gotchas:
+
+- The job needs the ssh key in the agent when it runs. After a reboot, connect
+  once (`ssh aspas`) before relying on the schedule, or add
+  `AddKeysToAgent yes` and `UseKeychain yes` under `Host aspas`.
+- A host firewall such as Little Snitch blocks launchd-spawned `ssh` unless it
+  has an allow rule; the tell-tale in the log is
+  `kex_exchange_identification: read: Bad file descriptor`.
+
 ### Host maintenance
 
 The app runs on a shared Debian 12 host that serves several other sites, so
