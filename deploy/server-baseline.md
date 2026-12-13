@@ -90,6 +90,36 @@ Worth knowing for any cleanup pass: `apt autoremove --purge` on this host also
 removes bullseye-era 5.10 kernel packages and a podman stack nothing is using
 (`buildah`, `runc`, `netavark`, …).
 
+## Homebrew was shadowing the OS tools (fixed 2026-12-13)
+
+`~/.bashrc` puts `/home/linuxbrew/.linuxbrew/bin` first on `PATH`, so any
+Homebrew formula that ships a system binary wins over Debian's. Two did, both
+pulled in by the Homebrew podman stack in Jan 2025:
+
+| Command | Homebrew | Debian | What it did |
+|---|---|---|---|
+| `systemctl` | 257.1 | 252.39 | The brew client renders timestamps in UTC when `TZ` is unset — it does not fall back to `/etc/localtime` — so `systemctl status`/`show` and `journalctl` showed `17:44 UTC` where the host meant `18:44 CET`. `timedatectl` was unaffected (its zone comes from the manager, not the client). |
+| `uv` | 0.5.20 | 0.13.15 (`/usr/local/bin`) | The old uv rewrote `uv.lock` into the pre-`revision 3` format, which breaks `uv sync --frozen`. |
+
+`sudo systemctl` was never affected: sudo resets `PATH` to `secure_path`, so it
+always ran `/usr/bin/systemctl`. Only interactive, unprivileged commands were
+misleading.
+
+Removed on 2026-12-13:
+
+```bash
+brew uninstall podman-compose podman   # autoremoves 32 deps incl. systemd, gnupg, gpgme
+brew uninstall uv                      # 0.5.20; /usr/local/bin/uv stays
+```
+
+`gnupg` had no users here: no `~/.gnupg`, no git signing config, no `pass`, no
+gpg-agent SSH support. It only existed because `podman → gpgme → gnupg`.
+Debian's own `gnupg 2.2.40` is still installed.
+
+Kept: `pipx`, `python@3.11`, `python@3.13` and the usual CLI tools. If Homebrew
+is used to install something again, check `type -a systemctl uv` — the same
+shadowing can come back.
+
 ## Debian 13 "trixie"
 
 Not urgent: bookworm is on Long Term Support until 2028-06-30. Trixie has full
