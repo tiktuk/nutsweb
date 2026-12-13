@@ -1,0 +1,17 @@
+[Unit]
+Description=Gunicorn service for the nutsweb Django app
+After=network.target
+
+[Service]
+# Change User and WorkingDirectory if the app lives elsewhere or runs as a
+# dedicated user.
+User=tuk
+WorkingDirectory=/home/tuk/projects/nutsweb
+EnvironmentFile=-/home/tuk/projects/nutsweb/.env
+ExecStart=/home/tuk/projects/nutsweb/.venv/bin/gunicorn django_project.wsgi:application --bind 127.0.0.1:8000 --workers 2
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

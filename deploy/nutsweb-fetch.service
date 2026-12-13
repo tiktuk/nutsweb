@@ -1,8 +1,13 @@
 [Unit]
 Description=Unit for fetching data from NTS for the nutsweb service
+Wants=network-online.target
+After=network-online.target
 
 [Service]
 Type=oneshot
+# Same user and environment as nutsweb.service so both share db.sqlite3 safely.
+User=tuk
 WorkingDirectory=/home/tuk/projects/nutsweb
-ExecStart=/home/linuxbrew/.linuxbrew/bin/uv run manage.py fetch_current_broadcasts
+EnvironmentFile=-/home/tuk/projects/nutsweb/.env
+ExecStart=/home/tuk/projects/nutsweb/.venv/bin/python manage.py fetch_current_broadcasts
 

@@ -64,6 +64,9 @@ Then install all packages hosted in `requirements.txt` and run `migrate` to conf
 
 ### Docker
 
+Docker is only used for local development. Production runs directly on the
+server with `uv` and systemd; see [Server setup](#server-setup-nginx--https).
+
 To use Docker with PostgreSQL as the database update the `DATABASES` section of `django_project/settings.py` to reflect the following:
 
 ```python
@@ -143,12 +146,32 @@ toolbar, so you can switch between localhost and production without rebuilding.
 
 ## Server setup (nginx + HTTPS)
 
+Production runs directly on the server (no Docker): gunicorn under systemd on
+`127.0.0.1:8000`, with nginx in front.
+
 1. Point `nut-too-sweet.tiktuk.net` at the server with an A/AAAA DNS record.
-2. Run gunicorn on `127.0.0.1:8000` (for example `docker compose --profile prod up -d`).
-3. Install `deploy/nginx.conf` as `/etc/nginx/sites-available/nut-too-sweet.tiktuk.net`,
+2. Install the app and its dependencies:
+
+   ```
+   cd /home/tuk/projects/nutsweb
+   uv sync --frozen --no-dev
+   .venv/bin/python manage.py migrate
+   .venv/bin/python manage.py collectstatic --noinput
+   ```
+3. Install the systemd units, then enable the web service and the fetch timer:
+
+   ```
+   sudo cp deploy/nutsweb.service deploy/nutsweb-fetch.service deploy/nutsweb-fetch.timer /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now nutsweb.service nutsweb-fetch.timer
+   ```
+
+   Both units run as `tuk` from `/home/tuk/projects/nutsweb`; edit `User=` and
+   `WorkingDirectory=` if the app lives elsewhere or should run as a dedicated user.
+4. Install `deploy/nginx.conf` as `/etc/nginx/sites-available/nut-too-sweet.tiktuk.net`,
    symlink it into `/etc/nginx/sites-enabled/`, and reload nginx.
-4. Add a certificate: `sudo certbot --nginx -d nut-too-sweet.tiktuk.net`.
-5. On the server, set these in `.env`:
+5. Add a certificate: `sudo certbot --nginx -d nut-too-sweet.tiktuk.net`.
+6. On the server, set these in `.env`:
 
    ```
    DEBUG=False
@@ -157,7 +180,51 @@ toolbar, so you can switch between localhost and production without rebuilding.
    CSRF_TRUSTED_ORIGINS=https://nut-too-sweet.tiktuk.net
    ```
 
-6. Keep port 8000 firewalled/private; nginx should be the only public entry point.
+7. Keep port 8000 firewalled/private; nginx should be the only public entry point.
+
+Logs live in the journal: `journalctl -u nutsweb -f` for the web app and
+`journalctl -u nutsweb-fetch` for the fetch job.
+
+### Deploying updates
+
+```
+cd /home/tuk/projects/nutsweb
+git pull
+uv sync --frozen --no-dev
+.venv/bin/python manage.py migrate
+.venv/bin/python manage.py collectstatic --noinput
+sudo systemctl restart nutsweb.service
+```
+
+The fetch timer runs the new code on its next tick; `sudo systemctl restart
+nutsweb-fetch.timer` if you want to reset the schedule.
+
+### Host maintenance
+
+The app runs on a shared Debian 12 host that serves several other sites, so
+OS-level upkeep is handled host-wide rather than per project — see
+[deploy/server-baseline.md](deploy/server-baseline.md) for how that works and
+`deploy/harden.sh` for the settings it applies.
+
+What it means for this project:
+
+- **Updates are automatic.** `unattended-upgrades` installs Debian and security
+  packages daily, and the host reboots at 04:00 when a kernel update needs it.
+  `apt list --upgradable` returning nothing is the normal state, not a fault.
+- **Reboots need no action.** Both units are enabled, so `nutsweb.service` comes
+  back on boot and `nutsweb-fetch.timer` fires 10s after boot, then every 30
+  minutes.
+- **There is one `db.sqlite3`** shared by both units, which is why they run as
+  the same user from the same directory — keep it that way.
+- **The fetch job is the part that must keep running.** If the site looks stale,
+  check `systemctl list-timers nutsweb-fetch.timer` and
+  `journalctl -u nutsweb-fetch -n 50` before looking anywhere else.
+
+State as of 2026-12-13: the checkout at `/home/tuk/projects/nutsweb` on `aspas`
+has the venv and `.env`, and the two fetch units are installed and firing. The
+gunicorn unit (`nutsweb.service`) is not installed there and
+`nut-too-sweet.tiktuk.net` has no A record yet, so the steps above are still
+the plan for going live rather than a description of what is serving today.
 
 ## Next Steps
 
