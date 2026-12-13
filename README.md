@@ -260,7 +260,7 @@ To keep a copy off the droplet, run this from your own machine (it needs
 `install.sh`):
 
 ```
-./scripts/pull_backups.sh                     # into ~/Backups/nutsweb
+./scripts/pull_backups.sh                     # into ~/Output/Backup/Nutsweb
 ./scripts/pull_backups.sh /Volumes/Archive    # into another directory
 DRY_RUN=1 ./scripts/pull_backups.sh           # show what would transfer
 RETENTION_DAYS=90 ./scripts/pull_backups.sh   # keep 90 days locally

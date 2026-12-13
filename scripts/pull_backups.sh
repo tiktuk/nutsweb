@@ -2,7 +2,7 @@
 #
 # Pull the nutsweb database backups from the server to this machine.
 #
-#   ./scripts/pull_backups.sh                     # into ~/Backups/nutsweb
+#   ./scripts/pull_backups.sh                     # into ~/Output/Backup/Nutsweb
 #   ./scripts/pull_backups.sh /Volumes/Archive    # into another directory
 #   DRY_RUN=1 ./scripts/pull_backups.sh           # show what would transfer
 #
@@ -24,7 +24,7 @@ exec </dev/null
 
 HOST=${HOST:-aspas}
 REMOTE_DIR=${REMOTE_DIR:-/var/backups/nutsweb}
-DEST=${1:-$HOME/Backups/nutsweb}
+DEST=${1:-$HOME/Output/Backup/Nutsweb}
 RETENTION_DAYS=${RETENTION_DAYS:-30}
 SSH_CMD="ssh -o BatchMode=yes"
 
