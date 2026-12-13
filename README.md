@@ -167,9 +167,18 @@ cannot change a live unit without a `daemon-reload`.
 2. On the server, as `tuk`:
 
    ```
-   cd ~/projects/nutsweb
+   cd ~/projects/nutsweb        # after install.sh this is /srv/nutsweb/app
    git pull
    sudo deploy/install.sh
+   ```
+
+   If `git pull` reports *"There is no tracking information for the current
+   branch"*, the checkout has no upstream (for example after a stale remote was
+   removed):
+
+   ```
+   git remote add origin https://github.com/tiktuk/nutsweb.git
+   git pull --set-upstream origin main
    ```
 
    `install.sh` is idempotent. It creates the `nutsweb` user, moves the
