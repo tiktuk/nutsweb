@@ -9,7 +9,7 @@
 - [ ] Set up subdomain (`nut-too-sweet.tiktuk.net`) — add DNS A/AAAA record
 - [ ] Set up nginx — config in `deploy/nginx.conf`, then certbot for HTTPS
 - [x] Make readme with server set up
-- [ ] Set up dedicated user
+- [x] Set up dedicated user
 - [ ] Set up logging
 - [ ] Set up error notification messages
 

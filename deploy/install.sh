@@ -48,6 +48,14 @@ if ! id -u "$APP_USER" >/dev/null 2>&1; then
 fi
 getent passwd "$APP_USER"
 
+say "journal access for $DEPLOY_USER"
+# The units log as $APP_USER, so the deploy user needs this group to read them
+# with journalctl -u nutsweb / -u nutsweb-fetch.
+if ! id -nG "$DEPLOY_USER" | grep -qw systemd-journal; then
+	usermod -aG systemd-journal "$DEPLOY_USER"
+	echo "added $DEPLOY_USER to systemd-journal; log out and back in to use it"
+fi
+
 say "quiesce the old units"
 systemctl disable --now nutsweb-fetch.timer >/dev/null 2>&1 || true
 systemctl stop nutsweb-fetch.service >/dev/null 2>&1 || true
@@ -147,8 +155,11 @@ install -m 0644 "$APP_DIR/deploy/nutsweb.service" /etc/systemd/system/nutsweb.se
 install -m 0644 "$APP_DIR/deploy/nutsweb-fetch.service" /etc/systemd/system/nutsweb-fetch.service
 install -m 0644 "$APP_DIR/deploy/nutsweb-fetch.timer" /etc/systemd/system/nutsweb-fetch.timer
 systemctl daemon-reload
-systemctl enable --now nutsweb.service
-systemctl enable --now nutsweb-fetch.timer
+systemctl enable nutsweb.service nutsweb-fetch.timer
+# restart, not enable --now: on a re-run the unit is already active and
+# enable --now would leave the old process running the old unit.
+systemctl restart nutsweb.service
+systemctl start nutsweb-fetch.timer
 
 say "nginx"
 install -m 0644 "$APP_DIR/deploy/nginx.conf" "/etc/nginx/sites-available/$DOMAIN"
