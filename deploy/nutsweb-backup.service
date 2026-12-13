@@ -15,7 +15,9 @@ StateDirectoryMode=0750
 # Backups live outside the state directory; systemd mounts it writable here.
 ReadWritePaths=/var/backups/nutsweb
 
-UMask=0077
+# 0027, not 0077: the backup directory is setgid $DEPLOY_USER, so the copies
+# come out 0640 and can be pulled with rsync without sudo.
+UMask=0027
 NoNewPrivileges=yes
 PrivateTmp=yes
 PrivateDevices=yes

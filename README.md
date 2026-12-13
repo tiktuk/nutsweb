@@ -255,6 +255,20 @@ These are local backups: they cover a bad migration or a wrong `DELETE`, not
 the loss of the droplet. A DigitalOcean snapshot (or an rsync to another host)
 covers that.
 
+To keep a copy off the droplet, run this from your own machine (it needs
+`rsync` on the server and read access to `/var/backups/nutsweb`, both set up by
+`install.sh`):
+
+```
+./scripts/pull_backups.sh                     # into ~/Backups/nutsweb
+./scripts/pull_backups.sh /Volumes/Archive    # into another directory
+DRY_RUN=1 ./scripts/pull_backups.sh           # show what would transfer
+RETENTION_DAYS=90 ./scripts/pull_backups.sh   # keep 90 days locally
+```
+
+It pulls only `db-*.sqlite3.gz`, verifies the newest file's gzip container, and
+prunes local copies older than `RETENTION_DAYS` (default 30).
+
 ### Host maintenance
 
 The app runs on a shared Debian 12 host that serves several other sites, so

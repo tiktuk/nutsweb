@@ -156,7 +156,19 @@ install -m 0644 "$APP_DIR/deploy/nutsweb-fetch.service" /etc/systemd/system/nuts
 install -m 0644 "$APP_DIR/deploy/nutsweb-fetch.timer" /etc/systemd/system/nutsweb-fetch.timer
 install -m 0644 "$APP_DIR/deploy/nutsweb-backup.service" /etc/systemd/system/nutsweb-backup.service
 install -m 0644 "$APP_DIR/deploy/nutsweb-backup.timer" /etc/systemd/system/nutsweb-backup.timer
-install -d -m 0750 -o "$APP_USER" -g "$APP_USER" /var/backups/nutsweb
+
+say "backup directory"
+# Group $DEPLOY_USER + setgid, so the nightly backups are readable by the deploy
+# user (for `scripts/pull_backups.sh` from another machine) and writable only by
+# the service user.
+install -d -m 2750 -o "$APP_USER" -g "$DEPLOY_USER" /var/backups/nutsweb
+find /var/backups/nutsweb -maxdepth 1 -type f -name 'db-*.sqlite3.gz' \
+	-exec chgrp "$DEPLOY_USER" {} + -exec chmod 0640 {} +
+# rsync is not part of a minimal Debian install; the pull script needs it.
+if ! command -v rsync >/dev/null; then
+	apt-get install -y rsync
+fi
+
 systemctl daemon-reload
 systemctl enable nutsweb.service nutsweb-fetch.timer nutsweb-backup.timer
 # restart, not enable --now: on a re-run the unit is already active and
