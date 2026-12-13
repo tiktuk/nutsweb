@@ -25,6 +25,10 @@ DEBUG = env.bool("DEBUG", False)
 # https://docs.djangoproject.com/en/dev/ref/settings/#allowed-hosts
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", ["localhost", "0.0.0.0", "127.0.0.1"])
 
+# Behind nginx: trust the proxy's scheme and allow HTTPS origins for admin/allauth.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", [])
+
 
 # Application definition
 # https://docs.djangoproject.com/en/dev/ref/settings/#installed-apps

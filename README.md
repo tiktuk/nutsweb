@@ -122,6 +122,43 @@ saved, and `/fail` with the error message when the API call, the empty response 
 write fails. Failed runs also exit with a non-zero status, so `systemctl status nutsweb-fetch` and
 `journalctl -u nutsweb-fetch` show them too.
 
+## GraphQL API
+
+The iOS app's Past Shows tab reads the broadcast archive from a Strawberry GraphQL
+endpoint at `/graphql/` (e.g. `http://localhost:8000/graphql/`). It is public and
+read-only, so no authentication is required.
+
+Example query:
+
+```bash
+curl -X POST http://localhost:8000/graphql/ \
+  -H "Content-Type: application/json" \
+  -d '{"query":"{ broadcasts(since: \"2026-12-01\") { id startTimestamp channel { name } episode { broadcastTitle show { name } } } }"}'
+```
+
+The iOS app uses `http://localhost:8000/graphql/` in Debug builds and
+`https://nut-too-sweet.tiktuk.net/graphql/` in Release builds (see `AppConfig.swift`
+in the Nuts to Soup app). Debug builds also show a Server menu in the Past Shows
+toolbar, so you can switch between localhost and production without rebuilding.
+
+## Server setup (nginx + HTTPS)
+
+1. Point `nut-too-sweet.tiktuk.net` at the server with an A/AAAA DNS record.
+2. Run gunicorn on `127.0.0.1:8000` (for example `docker compose --profile prod up -d`).
+3. Install `deploy/nginx.conf` as `/etc/nginx/sites-available/nut-too-sweet.tiktuk.net`,
+   symlink it into `/etc/nginx/sites-enabled/`, and reload nginx.
+4. Add a certificate: `sudo certbot --nginx -d nut-too-sweet.tiktuk.net`.
+5. On the server, set these in `.env`:
+
+   ```
+   DEBUG=False
+   SECRET_KEY=<real secret>
+   ALLOWED_HOSTS=nut-too-sweet.tiktuk.net,localhost,127.0.0.1
+   CSRF_TRUSTED_ORIGINS=https://nut-too-sweet.tiktuk.net
+   ```
+
+6. Keep port 8000 firewalled/private; nginx should be the only public entry point.
+
 ## Next Steps
 
 - Add environment variables. There are multiple packages but I personally prefer [environs](https://pypi.org/project/environs/).
