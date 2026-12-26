@@ -122,3 +122,6 @@ class Broadcast(TimeStampedModel):
 
     class Meta:
         ordering = ["start_timestamp"]
+        indexes = [
+            models.Index(fields=["start_timestamp"], name="broadcast_start_idx"),
+        ]

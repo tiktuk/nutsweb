@@ -7,6 +7,14 @@ from django.utils.timezone import make_aware
 
 from .models import Broadcast, Channel, Episode, Genre, Host, Mood, Show
 
+EPISODE_PREFETCHES = ("genres", "moods", "show__hosts", "show__tags", "show__hosts__tags")
+
+broadcast_queryset = Broadcast.objects.select_related(
+    "episode", "episode__show", "channel"
+).prefetch_related(*(f"episode__{p}" for p in EPISODE_PREFETCHES))
+
+episode_queryset = Episode.objects.select_related("show").prefetch_related(*EPISODE_PREFETCHES)
+
 
 @strawberry.scalar
 class JSON:
@@ -91,6 +99,25 @@ def show_tags(model: type[Genre] | type[Mood], show: Show, limit: int = 3) -> li
     )
 
 
+def tags_for_episode(
+    episode: Episode,
+    field: str,
+    model: type[Genre] | type[Mood],
+    cache: dict,
+) -> list:
+    """The episode's own tags, falling back to the show's top tags.
+
+    `cache` is per request so the fallback runs at most once per show.
+    """
+    tags = list(getattr(episode, field).all())
+    if tags:
+        return tags
+    key = (model, episode.show_id)
+    if key not in cache:
+        cache[key] = show_tags(model, episode.show)
+    return cache[key]
+
+
 @strawberry.type
 class MoodType:
     id: str
@@ -119,7 +146,8 @@ class EpisodeType:
     moods: list[MoodType]
 
     @staticmethod
-    def from_model(episode: Episode) -> "EpisodeType":
+    def from_model(episode: Episode, tag_cache: dict | None = None) -> "EpisodeType":
+        tag_cache = {} if tag_cache is None else tag_cache
         return EpisodeType(
             id=episode.id,
             broadcast_title=episode.broadcast_title,
@@ -130,8 +158,8 @@ class EpisodeType:
             broadcast=episode.broadcast,
             mixcloud_url=episode.mixcloud_url,
             show=ShowType.from_model(episode.show),
-            genres=[GenreType.from_model(genre) for genre in episode.genres.all() or show_tags(Genre, episode.show)],
-            moods=[MoodType.from_model(mood) for mood in episode.moods.all() or show_tags(Mood, episode.show)]
+            genres=[GenreType.from_model(genre) for genre in tags_for_episode(episode, "genres", Genre, tag_cache)],
+            moods=[MoodType.from_model(mood) for mood in tags_for_episode(episode, "moods", Mood, tag_cache)],
         )
 
 
@@ -157,12 +185,12 @@ class BroadcastType:
     channel: ChannelType
 
     @staticmethod
-    def from_model(broadcast: Broadcast) -> "BroadcastType":
+    def from_model(broadcast: Broadcast, tag_cache: dict | None = None) -> "BroadcastType":
         return BroadcastType(
             id=broadcast.id,
             start_timestamp=broadcast.start_timestamp,
             end_timestamp=broadcast.end_timestamp,
-            episode=EpisodeType.from_model(broadcast.episode),
+            episode=EpisodeType.from_model(broadcast.episode, tag_cache),
             channel=ChannelType.from_model(broadcast.channel)
         )
 
@@ -171,7 +199,7 @@ class BroadcastType:
 class Query:
     @strawberry.field
     def broadcasts(self, date: str | None = None, since: str | None = None) -> list[BroadcastType]:
-        queryset = Broadcast.objects.select_related("episode", "episode__show", "channel")
+        queryset = broadcast_queryset.all()
         
         if date:
             try:
@@ -187,24 +215,26 @@ class Query:
             except ValueError:
                 return []
                 
-        return [BroadcastType.from_model(b) for b in queryset.all()]
+        tag_cache = {}
+        return [BroadcastType.from_model(b, tag_cache) for b in queryset.all()]
 
     @strawberry.field
     def broadcast(self, broadcast_id: int) -> BroadcastType | None:
         try:
-            broadcast = Broadcast.objects.select_related("episode", "episode__show", "channel").get(id=broadcast_id)
+            broadcast = broadcast_queryset.get(id=broadcast_id)
             return BroadcastType.from_model(broadcast)
         except Broadcast.DoesNotExist:
             return None
 
     @strawberry.field
     def episodes(self) -> list[EpisodeType]:
-        return [EpisodeType.from_model(e) for e in Episode.objects.select_related("show").prefetch_related("show__hosts", "show__tags").all()]
+        tag_cache = {}
+        return [EpisodeType.from_model(e, tag_cache) for e in episode_queryset.all()]
 
     @strawberry.field
     def episode(self, episode_id: int) -> EpisodeType | None:
         try:
-            episode = Episode.objects.select_related("show").prefetch_related("show__hosts", "show__tags").get(id=episode_id)
+            episode = episode_queryset.get(id=episode_id)
             return EpisodeType.from_model(episode)
         except Episode.DoesNotExist:
             return None

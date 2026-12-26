@@ -205,3 +205,79 @@ class GraphQLGenreFallbackTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(response.json()["data"]["episode"]["moods"], [{"id": "moods-lean-back"}])
+
+
+class GraphQLBroadcastsQueryCountTests(TestCase):
+    """The Past tab fetches a week of broadcasts in one query; keep the query count
+    flat in the number of broadcasts rather than growing per row."""
+
+    QUERY = """
+        query($since: String) {
+            broadcasts(since: $since) {
+                id startTimestamp endTimestamp
+                episode { id broadcastTitle show { id name showAlias } genres { id value } moods { id value } }
+                channel { id name }
+            }
+        }
+    """
+
+    def setUp(self):
+        self.channel = Channel.objects.create(name="1")
+        self.show = Show.objects.create(name="Test Show", show_alias="test-show")
+        self.host = Host.objects.create(name="Test Host")
+        self.show.hosts.add(self.host)
+        genre = Genre.objects.create(id="genres-housetechno-house", value="House")
+        mood = Mood.objects.create(id="moods-no-talkin", value="No Talkin")
+        self.episode = Episode.objects.create(
+            show=self.show,
+            broadcast_title="Tagged",
+            episode_alias="tagged",
+            start_timestamp=timezone.now(),
+            end_timestamp=timezone.now(),
+            broadcast=timezone.now(),
+        )
+        self.episode.genres.add(genre)
+        self.episode.moods.add(mood)
+        for i in range(12):
+            episode = Episode.objects.create(
+                show=self.show,
+                broadcast_title=f"Untagged {i}",
+                episode_alias=f"untagged-{i}",
+                start_timestamp=timezone.now(),
+                end_timestamp=timezone.now(),
+                broadcast=timezone.now(),
+            )
+            Broadcast.objects.create(
+                channel=self.channel,
+                episode=episode,
+                start_timestamp=timezone.now() - timedelta(days=1),
+                end_timestamp=timezone.now() - timedelta(days=1) + timedelta(hours=1),
+            )
+
+    def test_week_of_broadcasts_uses_a_bounded_number_of_queries(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        with CaptureQueriesContext(connection) as ctx:
+            response = self.client.post(
+                "/graphql/",
+                {"query": self.QUERY, "variables": {"since": (timezone.now() - timedelta(days=7)).strftime("%Y-%m-%d")}},
+                content_type="application/json",
+            )
+        self.assertEqual(response.status_code, 200)
+        broadcasts = response.json()["data"]["broadcasts"]
+        self.assertEqual(len(broadcasts), 12)
+        # 1 broadcast query + 4 prefetches + 2 fallback tag queries (genre, mood) for the show
+        self.assertLessEqual(len(ctx), 8)
+
+    def test_untagged_episodes_still_fall_back_to_show_tags(self):
+        response = self.client.post(
+            "/graphql/",
+            {"query": self.QUERY, "variables": {"since": (timezone.now() - timedelta(days=7)).strftime("%Y-%m-%d")}},
+            content_type="application/json",
+        )
+        broadcasts = response.json()["data"]["broadcasts"]
+        fallback_genres = {tuple(g["id"] for g in b["episode"]["genres"]) for b in broadcasts}
+        fallback_moods = {tuple(m["id"] for m in b["episode"]["moods"]) for b in broadcasts}
+        self.assertEqual(fallback_genres, {("genres-housetechno-house",)})
+        self.assertEqual(fallback_moods, {("moods-no-talkin",)})
