@@ -5,10 +5,14 @@ import requests
 from django.core.management.base import BaseCommand
 
 from nuts import nts
-from nuts.models import Episode, Genre, Media, Mood, Show
+from nuts.models import Episode, FetchState, Genre, Media, Mood, Show
 
 NTS_API = nts.NTS_API
 BRAND_TITLE = "Supporter Radio"
+
+
+def refresh_state_key(show_alias):
+    return f"refresh:{show_alias}"
 
 
 class Command(BaseCommand):
@@ -35,7 +39,12 @@ class Command(BaseCommand):
         parser.add_argument(
             "--refresh",
             action="store_true",
-            help="Walk every page again to fill in episode descriptions",
+            help="Walk every page again to fill in episode descriptions and details",
+        )
+        parser.add_argument(
+            "--restart",
+            action="store_true",
+            help="With --refresh: start over from the first page of every show",
         )
 
     def handle(self, *args, **options):
@@ -47,6 +56,9 @@ class Command(BaseCommand):
         if not shows:
             self.stdout.write(self.style.WARNING("No Supporter Radio series found"))
             return
+
+        if refresh and options["restart"] and not dry_run:
+            FetchState.objects.filter(key__startswith="refresh:").delete()
 
         pages_fetched = 0
         episodes_saved = 0
@@ -96,13 +108,10 @@ class Command(BaseCommand):
         pages_fetched = 0
         episodes_saved = 0
         if refresh:
-            # Pages are filled newest first, so the count of episodes that
-            # already have a description is where the next refresh starts.
-            offset = (
-                Episode.objects.filter(show_id=show.id, description__gt="").count()
-                if show is not None
-                else 0
-            )
+            state = FetchState.objects.filter(key=refresh_state_key(show_alias)).first()
+            offset = state.offset if state else 0
+            if offset >= total:
+                return 0, 0
         else:
             offset = stored
         page = first
@@ -134,6 +143,12 @@ class Command(BaseCommand):
                     episodes_saved += 1
             offset += len(results)
             pages_fetched += 1
+            if refresh and not dry_run:
+                # offset == total marks the show as done; --restart refreshes again.
+                FetchState.objects.update_or_create(
+                    key=refresh_state_key(show_alias),
+                    defaults={"offset": offset},
+                )
 
         return pages_fetched, episodes_saved
 
@@ -157,6 +172,7 @@ class Command(BaseCommand):
             if description and existing.description != description:
                 existing.description = description
                 existing.save(update_fields=["description"])
+            nts.save_episode_details(existing, data)
             return False
 
         start = datetime.fromisoformat(data["broadcast"])
@@ -171,6 +187,7 @@ class Command(BaseCommand):
             broadcast=start,
             mixcloud_url=data.get("mixcloud") or "",
         )
+        nts.save_episode_details(episode, data)
 
         for genre in data.get("genres", []):
             episode.genres.add(

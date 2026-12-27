@@ -275,3 +275,39 @@ class ExportImportTests(TestCase):
             # idempotent
             call_command("import_supporter_radio", f.name)
             self.assertEqual(Episode.objects.count(), 1)
+
+
+class EpisodeDetailsTests(TestCase):
+    def test_saves_location_links_and_audio_sources(self):
+        from nuts import nts
+        from nuts.models import AudioSource
+
+        show = Show.objects.create(show_alias="dancing-2026", name="Dancing")
+        episode = Episode.objects.create(
+            show=show,
+            episode_alias="ep-1",
+            broadcast_title="ep-1",
+            start_timestamp="2026-09-07T05:00:00+00:00",
+            end_timestamp="2026-09-07T05:00:00+00:00",
+            broadcast="2026-09-07T05:00:00+00:00",
+        )
+
+        nts.save_episode_details(
+            episode,
+            {
+                "location_short": "SEO",
+                "location_long": "Seoul",
+                "intensity": "50",
+                "external_links": ["https://instagram.com/x"],
+                "audio_sources": [{"url": "https://soundcloud.com/x", "source": "soundcloud"}],
+            },
+        )
+
+        episode.refresh_from_db()
+        self.assertEqual(episode.location_short, "SEO")
+        self.assertEqual(episode.location_long, "Seoul")
+        self.assertEqual(episode.intensity, 50)
+        self.assertEqual(episode.external_links, ["https://instagram.com/x"])
+        self.assertEqual(
+            AudioSource.objects.get(episode=episode).url, "https://soundcloud.com/x"
+        )

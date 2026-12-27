@@ -73,6 +73,7 @@ class Command(BaseCommand):
                 )
 
                 # Add genres and moods from broadcast details
+                nts.save_episode_details(episode, details)
                 if details.genres:
                     for genre_data in details.genres:
                         genre, _ = Genre.objects.get_or_create(

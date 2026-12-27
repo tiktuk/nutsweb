@@ -62,6 +62,10 @@ class Episode(TimeStampedModel):
     end_timestamp = models.DateTimeField()
     broadcast = models.DateTimeField()
     mixcloud_url = models.URLField(blank=True)
+    location_short = models.CharField(max_length=10, blank=True)
+    location_long = models.CharField(max_length=255, blank=True)
+    intensity = models.IntegerField(null=True, blank=True)
+    external_links = models.JSONField(default=list, blank=True)
     genres = models.ManyToManyField(Genre, blank=True)
     moods = models.ManyToManyField(Mood, blank=True)
 

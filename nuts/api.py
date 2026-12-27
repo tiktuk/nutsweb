@@ -74,6 +74,10 @@ class EpisodeSchema(ModelSchema):
             "end_timestamp",
             "broadcast",
             "mixcloud_url",
+            "location_short",
+            "location_long",
+            "intensity",
+            "external_links",
         ]
 
 

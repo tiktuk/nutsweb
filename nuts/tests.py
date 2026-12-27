@@ -267,8 +267,8 @@ class GraphQLBroadcastsQueryCountTests(TestCase):
         self.assertEqual(response.status_code, 200)
         broadcasts = response.json()["data"]["broadcasts"]
         self.assertEqual(len(broadcasts), 12)
-        # 1 broadcast query + 4 prefetches + 2 fallback tag queries (genre, mood) for the show
-        self.assertLessEqual(len(ctx), 8)
+        # 1 broadcast query + 5 prefetches + 2 fallback tag queries (genre, mood) for the show
+        self.assertLessEqual(len(ctx), 9)
 
     def test_untagged_episodes_still_fall_back_to_show_tags(self):
         response = self.client.post(

@@ -3,7 +3,7 @@ from datetime import datetime
 
 from django.core.management.base import BaseCommand
 
-from nuts.models import Episode, Genre, Host, Media, Mood, Show
+from nuts.models import AudioSource, Episode, Genre, Host, Media, Mood, Show
 
 
 class Command(BaseCommand):
@@ -71,23 +71,37 @@ class Command(BaseCommand):
         return show
 
     def save_episode(self, show, data):
+        fields = {
+            "show": show,
+            "broadcast_title": data["broadcast_title"],
+            "description": data.get("description", ""),
+            "status": data.get("status", "published"),
+            "start_timestamp": datetime.fromisoformat(data["start_timestamp"]),
+            "end_timestamp": datetime.fromisoformat(data["end_timestamp"]),
+            "broadcast": datetime.fromisoformat(data["broadcast"]),
+            "mixcloud_url": data.get("mixcloud_url") or "",
+            "location_short": data.get("location_short", ""),
+            "location_long": data.get("location_long", ""),
+            "intensity": data.get("intensity"),
+            "external_links": data.get("external_links") or [],
+        }
         episode, created = Episode.objects.get_or_create(
-            episode_alias=data["episode_alias"],
-            defaults={
-                "show": show,
-                "broadcast_title": data["broadcast_title"],
-                "description": data.get("description", ""),
-                "status": data.get("status", "published"),
-                "start_timestamp": datetime.fromisoformat(data["start_timestamp"]),
-                "end_timestamp": datetime.fromisoformat(data["end_timestamp"]),
-                "broadcast": datetime.fromisoformat(data["broadcast"]),
-                "mixcloud_url": data.get("mixcloud_url") or "",
-            },
+            episode_alias=data["episode_alias"], defaults=fields
         )
         if not created:
-            if data.get("description") and episode.description != data["description"]:
-                episode.description = data["description"]
-                episode.save(update_fields=["description"])
+            changed = [
+                f for f, v in fields.items()
+                if f != "show" and getattr(episode, f) != v
+            ]
+            for f in changed:
+                setattr(episode, f, fields[f])
+            if changed:
+                episode.save(update_fields=changed)
+
+        for audio in data.get("audio_sources", []):
+            AudioSource.objects.get_or_create(
+                episode=episode, url=audio["url"], source=audio["source"]
+            )
 
         for genre_data in data.get("genres", []):
             genre, _ = Genre.objects.get_or_create(

@@ -28,7 +28,7 @@ class Command(BaseCommand):
         data = {"shows": []}
         episode_count = 0
         for show in shows:
-            episodes = show.episodes.select_related("media").prefetch_related("genres", "moods")
+            episodes = show.episodes.select_related("media").prefetch_related("genres", "moods", "audio_sources")
             show_data = {
                 "show_alias": show.show_alias,
                 "name": show.name,
@@ -55,8 +55,16 @@ class Command(BaseCommand):
                         "end_timestamp": episode.end_timestamp.isoformat(),
                         "broadcast": episode.broadcast.isoformat(),
                         "mixcloud_url": episode.mixcloud_url,
+                        "location_short": episode.location_short,
+                        "location_long": episode.location_long,
+                        "intensity": episode.intensity,
+                        "external_links": episode.external_links,
                         "genres": [{"id": g.id, "value": g.value} for g in episode.genres.all()],
                         "moods": [{"id": m.id, "value": m.value} for m in episode.moods.all()],
+                        "audio_sources": [
+                            {"url": a.url, "source": a.source}
+                            for a in episode.audio_sources.all()
+                        ],
                         "media": self.media_data(media) if media else None,
                     }
                 )

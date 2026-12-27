@@ -5,9 +5,9 @@ import strawberry
 from django.db.models import Count, Max, Min
 from django.utils.timezone import make_aware
 
-from .models import Broadcast, Channel, Episode, Genre, Host, Mood, Show
+from .models import AudioSource, Broadcast, Channel, Episode, Genre, Host, Mood, Show
 
-EPISODE_PREFETCHES = ("genres", "moods", "show__hosts", "show__tags", "show__hosts__tags")
+EPISODE_PREFETCHES = ("genres", "moods", "audio_sources", "show__hosts", "show__tags", "show__hosts__tags")
 
 broadcast_queryset = Broadcast.objects.select_related(
     "episode", "episode__show", "channel"
@@ -138,6 +138,16 @@ class MoodType:
 
 
 @strawberry.type
+class AudioSourceType:
+    url: str
+    source: str
+
+    @staticmethod
+    def from_model(audio: AudioSource) -> "AudioSourceType":
+        return AudioSourceType(url=audio.url, source=audio.source)
+
+
+@strawberry.type
 class EpisodeType:
     id: int
     broadcast_title: str
@@ -148,9 +158,14 @@ class EpisodeType:
     end_timestamp: datetime
     broadcast: datetime
     mixcloud_url: str
+    location_short: str
+    location_long: str
+    intensity: int | None
+    external_links: str
     show: ShowType
     genres: list[GenreType]
     moods: list[MoodType]
+    audio_sources: list[AudioSourceType]
 
     @staticmethod
     def from_model(episode: Episode, tag_cache: dict | None = None) -> "EpisodeType":
@@ -165,9 +180,14 @@ class EpisodeType:
             end_timestamp=episode.end_timestamp,
             broadcast=episode.broadcast,
             mixcloud_url=episode.mixcloud_url,
+            location_short=episode.location_short,
+            location_long=episode.location_long,
+            intensity=episode.intensity,
+            external_links=json.dumps(episode.external_links) if episode.external_links else "[]",
             show=ShowType.from_model(episode.show),
             genres=[GenreType.from_model(genre) for genre in tags_for_episode(episode, "genres", Genre, tag_cache)],
             moods=[MoodType.from_model(mood) for mood in tags_for_episode(episode, "moods", Mood, tag_cache)],
+            audio_sources=[AudioSourceType.from_model(a) for a in episode.audio_sources.all()],
         )
 
 

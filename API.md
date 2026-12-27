@@ -114,6 +114,10 @@ Returns details for a specific host by ID.
   "end_timestamp": "datetime",
   "broadcast": "integer",
   "mixcloud_url": "string",
+  "location_short": "string",
+  "location_long": "string",
+  "intensity": "integer",
+  "external_links": "array",
   "show": {
     // See Show schema
   }
