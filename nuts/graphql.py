@@ -2,7 +2,7 @@ import json
 from datetime import datetime
 
 import strawberry
-from django.db.models import Count
+from django.db.models import Count, Max, Min
 from django.utils.timezone import make_aware
 
 from .models import Broadcast, Channel, Episode, Genre, Host, Mood, Show
@@ -58,11 +58,14 @@ class ShowType:
     location_short: str
     location_long: str
     intensity: int | None
+    brand: str | None
+    first_broadcast: datetime | None
+    last_broadcast: datetime | None
     hosts: list[HostType]
     tags: list[str]
 
     @staticmethod
-    def from_model(show: Show) -> "ShowType":
+    def from_model(show: Show, first_broadcast: datetime | None = None, last_broadcast: datetime | None = None) -> "ShowType":
         return ShowType(
             id=show.id,
             name=show.name,
@@ -72,6 +75,9 @@ class ShowType:
             location_short=show.location_short,
             location_long=show.location_long,
             intensity=show.intensity,
+            brand=json.dumps(show.brand) if show.brand else None,
+            first_broadcast=first_broadcast,
+            last_broadcast=last_broadcast,
             hosts=[HostType.from_model(host) for host in show.hosts.all()],
             tags=[tag.name for tag in show.tags.all()]
         )
@@ -135,6 +141,7 @@ class MoodType:
 class EpisodeType:
     id: int
     broadcast_title: str
+    description: str
     episode_alias: str
     status: str
     start_timestamp: datetime
@@ -151,6 +158,7 @@ class EpisodeType:
         return EpisodeType(
             id=episode.id,
             broadcast_title=episode.broadcast_title,
+            description=episode.description,
             episode_alias=episode.episode_alias,
             status=episode.status,
             start_timestamp=episode.start_timestamp,
@@ -242,6 +250,36 @@ class Query:
     @strawberry.field
     def shows(self) -> list[ShowType]:
         return [ShowType.from_model(s) for s in Show.objects.prefetch_related("hosts", "tags").all()]
+
+    @strawberry.field
+    def supporter_radio_shows(self) -> list[ShowType]:
+        """Supporter Radio series, newest first (by their latest episode)."""
+        shows = (
+            Show.objects.filter(brand__title="Supporter Radio")
+            .annotate(
+                latest_episode=Max("episodes__broadcast"),
+                first_broadcast=Min("episodes__broadcast"),
+            )
+            .prefetch_related("hosts", "tags")
+            .order_by("-latest_episode", "name")
+        )
+        return [
+            ShowType.from_model(s, first_broadcast=s.first_broadcast, last_broadcast=s.latest_episode)
+            for s in shows
+        ]
+
+    @strawberry.field
+    def supporter_radio_episodes(self, limit: int | None = 100, show_alias: str | None = None) -> list[EpisodeType]:
+        """Supporter Radio episodes, newest first. `show_alias` limits to one
+        series; `limit=None` returns all of them."""
+        episodes = episode_queryset.filter(show__brand__title="Supporter Radio")
+        if show_alias:
+            episodes = episodes.filter(show__show_alias=show_alias)
+        episodes = episodes.order_by("-broadcast")
+        if limit is not None:
+            episodes = episodes[:limit]
+        tag_cache = {}
+        return [EpisodeType.from_model(e, tag_cache) for e in episodes]
 
     @strawberry.field
     def show(self, show_id: int) -> ShowType | None:

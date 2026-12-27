@@ -281,3 +281,211 @@ class GraphQLBroadcastsQueryCountTests(TestCase):
         fallback_moods = {tuple(m["id"] for m in b["episode"]["moods"]) for b in broadcasts}
         self.assertEqual(fallback_genres, {("genres-housetechno-house",)})
         self.assertEqual(fallback_moods, {("moods-no-talkin",)})
+
+
+class GraphQLSupporterRadioTests(TestCase):
+    QUERY = "{ supporterRadioShows { id name showAlias brand } }"
+
+    def setUp(self):
+        Show.objects.create(
+            name="Supporter Radio: Dancing",
+            show_alias="dancing-2026",
+            brand={"title": "Supporter Radio", "description": "Dancing"},
+        )
+        Show.objects.create(
+            name="Supporter Radio: Joy",
+            show_alias="joy-2025",
+            brand={"title": "Supporter Radio", "description": "Joy"},
+        )
+        Show.objects.create(name="Regular Show", show_alias="regular-show")
+        Show.objects.create(
+            name="Don't Assume Day",
+            show_alias="dont-assume-day",
+            brand={"title": "Don't Assume Day"},
+        )
+
+    def supporter_shows(self):
+        response = self.client.post(
+            "/graphql/",
+            {"query": self.QUERY},
+            content_type="application/json",
+        )
+        return response.json()["data"]["supporterRadioShows"]
+
+    def test_only_supporter_radio_branded_shows_are_returned(self):
+        shows = self.supporter_shows()
+        self.assertEqual(
+            [s["showAlias"] for s in shows],
+            ["dancing-2026", "joy-2025"],
+        )
+
+    def test_brand_is_exposed_as_json_string(self):
+        import json
+
+        shows = self.supporter_shows()
+        brand = json.loads(shows[0]["brand"])
+        self.assertEqual(brand["title"], "Supporter Radio")
+
+    def test_shows_without_brand_have_no_brand(self):
+        response = self.client.post(
+            "/graphql/",
+            {"query": "{ shows { showAlias brand } }"},
+            content_type="application/json",
+        )
+        shows = {s["showAlias"]: s for s in response.json()["data"]["shows"]}
+        self.assertIsNone(shows["regular-show"]["brand"])
+
+
+class GraphQLSupporterRadioEpisodesTests(TestCase):
+    QUERY = "query($limit: Int) { supporterRadioEpisodes(limit: $limit) { id broadcastTitle broadcast show { showAlias } } }"
+
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        supporter = Show.objects.create(
+            name="Supporter Radio: Dancing",
+            show_alias="dancing-2026",
+            brand={"title": "Supporter Radio"},
+        )
+        other = Show.objects.create(name="Regular Show", show_alias="regular-show")
+        now = timezone.now()
+        for i, (show, alias) in enumerate([(supporter, "s1"), (supporter, "s2"), (other, "o1")]):
+            Episode.objects.create(
+                show=show,
+                broadcast_title=alias,
+                episode_alias=alias,
+                start_timestamp=now - timedelta(hours=i),
+                end_timestamp=now - timedelta(hours=i),
+                broadcast=now - timedelta(hours=i),
+            )
+
+    def episodes(self, limit=100):
+        response = self.client.post(
+            "/graphql/",
+            {"query": self.QUERY, "variables": {"limit": limit}},
+            content_type="application/json",
+        )
+        return response.json()["data"]["supporterRadioEpisodes"]
+
+    def test_returns_only_supporter_radio_episodes_newest_first(self):
+        episodes = self.episodes()
+        self.assertEqual([e["broadcastTitle"] for e in episodes], ["s1", "s2"])
+
+    def test_limit_is_applied(self):
+        self.assertEqual(len(self.episodes(1)), 1)
+
+
+class GraphQLSupporterRadioOrderTests(TestCase):
+    QUERY = "{ supporterRadioShows { showAlias } }"
+
+    def test_shows_are_sorted_by_latest_episode_newest_first(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        now = timezone.now()
+        older = Show.objects.create(
+            name="Supporter Radio: Aaa", show_alias="older", brand={"title": "Supporter Radio"}
+        )
+        newer = Show.objects.create(
+            name="Supporter Radio: Zzz", show_alias="newer", brand={"title": "Supporter Radio"}
+        )
+        Episode.objects.create(
+            show=older,
+            broadcast_title="old",
+            episode_alias="old",
+            start_timestamp=now - timedelta(days=30),
+            end_timestamp=now - timedelta(days=30),
+            broadcast=now - timedelta(days=30),
+        )
+        Episode.objects.create(
+            show=newer,
+            broadcast_title="new",
+            episode_alias="new",
+            start_timestamp=now,
+            end_timestamp=now,
+            broadcast=now,
+        )
+
+        response = self.client.post(
+            "/graphql/", {"query": self.QUERY}, content_type="application/json"
+        )
+        self.assertEqual(
+            [s["showAlias"] for s in response.json()["data"]["supporterRadioShows"]],
+            ["newer", "older"],
+        )
+
+
+class GraphQLSupporterRadioRangeTests(TestCase):
+    QUERY = "{ supporterRadioShows { showAlias firstBroadcast lastBroadcast } }"
+
+    def test_first_and_last_broadcast_come_from_episodes(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        now = timezone.now()
+        show = Show.objects.create(
+            name="Supporter Radio: Dancing", show_alias="dancing-2026", brand={"title": "Supporter Radio"}
+        )
+        for i, days in enumerate([10, 30]):
+            Episode.objects.create(
+                show=show,
+                broadcast_title=f"ep{i}",
+                episode_alias=f"ep{i}",
+                start_timestamp=now - timedelta(days=days),
+                end_timestamp=now - timedelta(days=days),
+                broadcast=now - timedelta(days=days),
+            )
+        empty = Show.objects.create(
+            name="Supporter Radio: Sad", show_alias="sad-2026", brand={"title": "Supporter Radio"}
+        )
+
+        response = self.client.post(
+            "/graphql/", {"query": self.QUERY}, content_type="application/json"
+        )
+        shows = {s["showAlias"]: s for s in response.json()["data"]["supporterRadioShows"]}
+        self.assertTrue(shows["dancing-2026"]["firstBroadcast"].startswith(
+            (now - timedelta(days=30)).strftime("%Y-%m-%d")
+        ))
+        self.assertTrue(shows["dancing-2026"]["lastBroadcast"].startswith(
+            (now - timedelta(days=10)).strftime("%Y-%m-%d")
+        ))
+        self.assertIsNone(shows["sad-2026"]["firstBroadcast"])
+        self.assertIsNone(shows["sad-2026"]["lastBroadcast"])
+
+
+class GraphQLSupporterRadioEpisodesBySeriesTests(TestCase):
+    QUERY = "query($showAlias: String, $limit: Int) { supporterRadioEpisodes(showAlias: $showAlias, limit: $limit) { broadcastTitle show { showAlias } } }"
+
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        now = timezone.now()
+        for alias, name in [("dancing-2026", "Dancing"), ("peace-2025", "Peace")]:
+            show = Show.objects.create(name=name, show_alias=alias, brand={"title": "Supporter Radio"})
+            for i in range(3):
+                Episode.objects.create(
+                    show=show,
+                    broadcast_title=f"{alias}-{i}",
+                    episode_alias=f"{alias}-{i}",
+                    start_timestamp=now - timedelta(hours=i),
+                    end_timestamp=now - timedelta(hours=i),
+                    broadcast=now - timedelta(hours=i),
+                )
+
+    def episodes(self, show_alias=None, limit=100):
+        response = self.client.post(
+            "/graphql/",
+            {"query": self.QUERY, "variables": {"showAlias": show_alias, "limit": limit}},
+            content_type="application/json",
+        )
+        return response.json()["data"]["supporterRadioEpisodes"]
+
+    def test_filters_by_series(self):
+        episodes = self.episodes("peace-2025")
+        self.assertEqual({e["show"]["showAlias"] for e in episodes}, {"peace-2025"})
+        self.assertEqual(len(episodes), 3)
+
+    def test_no_limit_returns_all_episodes(self):
+        self.assertEqual(len(self.episodes(None, None)), 6)

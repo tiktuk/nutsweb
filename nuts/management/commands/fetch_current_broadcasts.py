@@ -6,7 +6,7 @@ from nutstosoup import (
     NTSAPITimeoutError,
     NTSAPIResponseError,
 )
-from nuts import healthchecks
+from nuts import healthchecks, nts
 from nuts.models import Channel, Show, Episode, Broadcast, Media, Genre, Mood
 
 
@@ -36,23 +36,21 @@ class Command(BaseCommand):
 
     def save_broadcasts(self, broadcasts):
         created_count = 0
+        show_cache = {}
 
         for broadcast in broadcasts:
             # Get or create channel
             channel, _ = Channel.objects.get_or_create(name=broadcast.channel)
 
+            details = broadcast.embeds.details
+
             # Get or create show if we have show data
             show = None
             if broadcast.show_alias:
-                show, _ = Show.objects.get_or_create(
-                    show_alias=broadcast.show_alias,
-                    defaults={
-                        "name": broadcast.name or "",
-                        "description": broadcast.description or "",
-                        "location_short": broadcast.location_short or "",
-                        "location_long": broadcast.location_long or "",
-                    },
-                )
+                show = show_cache.get(broadcast.show_alias)
+                if show is None:
+                    show = self.save_show(broadcast, details)
+                    show_cache[broadcast.show_alias] = show
 
             # Create episode
             start_time = datetime.fromisoformat(
@@ -66,6 +64,7 @@ class Command(BaseCommand):
                     defaults={
                         "show": show,
                         "broadcast_title": broadcast.title,
+                        "description": broadcast.description or "",
                         "start_timestamp": start_time,
                         "end_timestamp": end_time,
                         "broadcast": start_time,
@@ -74,7 +73,6 @@ class Command(BaseCommand):
                 )
 
                 # Add genres and moods from broadcast details
-                details = broadcast.embeds.details
                 if details.genres:
                     for genre_data in details.genres:
                         genre, _ = Genre.objects.get_or_create(
@@ -126,6 +124,33 @@ class Command(BaseCommand):
                 )
 
         return created_count
+
+    def save_show(self, broadcast, details):
+        """The show record for a live broadcast.
+
+        The live payload names the episode, not the show, so the show's name,
+        description and location come from /shows/{alias}. Falls back to the
+        broadcast data if that request fails.
+        """
+        try:
+            return nts.save_show(nts.fetch_show(broadcast.show_alias))
+        except Exception as e:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"Couldn't fetch show {broadcast.show_alias}, using broadcast data: {e}"
+                )
+            )
+            show, _ = Show.objects.get_or_create(
+                show_alias=broadcast.show_alias,
+                defaults={
+                    "name": broadcast.name or "",
+                    "description": broadcast.description or "",
+                    "location_short": broadcast.location_short or "",
+                    "location_long": broadcast.location_long or "",
+                    "brand": details.brand or {},
+                },
+            )
+            return show
 
     @staticmethod
     def describe_error(e):

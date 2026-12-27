@@ -107,6 +107,7 @@ Returns details for a specific host by ID.
 {
   "id": "integer",
   "broadcast_title": "string",
+  "description": "string",
   "episode_alias": "string",
   "status": "string",
   "start_timestamp": "datetime",
@@ -130,6 +131,7 @@ Returns details for a specific host by ID.
   "location_short": "string",
   "location_long": "string",
   "intensity": "integer",
+  "brand": "object",
   "hosts": [
     // Array of Host objects
   ]

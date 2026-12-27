@@ -23,6 +23,7 @@ class Show(TimeStampedModel):
     location_short = models.CharField(max_length=10, blank=True)
     location_long = models.CharField(max_length=255, blank=True)
     intensity = models.IntegerField(null=True, blank=True)
+    brand = models.JSONField(default=dict, blank=True)
     hosts = models.ManyToManyField(Host, related_name="shows", blank=True)
     tags = TaggableManager(blank=True)
 
@@ -54,6 +55,7 @@ class Episode(TimeStampedModel):
 
     show = models.ForeignKey(Show, on_delete=models.CASCADE, related_name="episodes")
     broadcast_title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
     episode_alias = models.CharField(max_length=255, unique=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
     start_timestamp = models.DateTimeField()
@@ -125,3 +127,13 @@ class Broadcast(TimeStampedModel):
         indexes = [
             models.Index(fields=["start_timestamp"], name="broadcast_start_idx"),
         ]
+
+
+class FetchState(TimeStampedModel):
+    """Cursor for a batched, resumable backfill (e.g. the next listing offset)."""
+
+    key = models.CharField(max_length=100, unique=True)
+    offset = models.IntegerField(default=0)
+
+    def __str__(self):
+        return f"{self.key}: {self.offset}"

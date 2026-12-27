@@ -144,6 +144,47 @@ The iOS app uses `http://localhost:8000/graphql/` in Debug builds and
 in the Nuts to Soup app). Debug builds also show a Server menu in the Past Shows
 toolbar, so you can switch between localhost and production without rebuilding.
 
+### Supporter Radio
+
+NTS marks Supporter Radio series with a `brand` on the show (`"title": "Supporter Radio"`).
+Shows store that JSON in `Show.brand`; `fetch_current_broadcasts` saves it for shows on air,
+and `manage.py fetch_show_brands` backfills it for past series from the NTS series listing.
+
+`manage.py fetch_supporter_radio` backfills the older Supporter Radio series and their
+episodes (which `fetch_current_broadcasts` never saw because they aired before the
+database existed). It is batched and resumable: each run saves at most `--max-pages`
+pages of 12 episodes (default 5), then stops; the next run continues from the number of
+episodes already stored for each show.
+
+```bash
+uv run python manage.py fetch_supporter_radio --dry-run --max-pages 2   # preview
+uv run python manage.py fetch_supporter_radio --max-pages 10            # run a batch
+uv run python manage.py fetch_supporter_radio --refresh --max-pages 25  # fill in episode descriptions
+```
+
+`--refresh` walks episodes from the first one without a description and fills in the
+`description` (which `Episode` gained later), in the same bounded batches.
+
+A show's name/description/location/brand come from the NTS show record (`/shows/{alias}`
+or the series listing), not from the episode that happens to be on air — the live
+payload only carries the episode name. `manage.py fetch_shows` corrects stored shows
+whose name was taken from an episode: it walks the `/shows` listing in batches
+(`--max-pages`, default 10) and remembers its offset in `FetchState`, so run it again to
+continue; `--restart` starts over, `--dry-run` previews.
+
+The `supporterRadioShows` and `supporterRadioEpisodes` fields return only the shows and
+episodes with that brand:
+
+```bash
+curl -X POST http://localhost:8000/graphql/ \
+  -H "Content-Type: application/json" \
+  -d '{"query":"{ supporterRadioShows { id name showAlias } }"}'
+
+curl -X POST http://localhost:8000/graphql/ \
+  -H "Content-Type: application/json" \
+  -d '{"query":"{ supporterRadioEpisodes(limit: 20) { broadcastTitle broadcast show { name } } }"}'
+```
+
 ## Server setup (dedicated user, nginx + HTTPS)
 
 Production runs directly on the server (no Docker): gunicorn under systemd as a

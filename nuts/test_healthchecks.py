@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -94,6 +94,21 @@ class HealthchecksPingTests(SimpleTestCase):
 class FetchCurrentBroadcastsHealthcheckTests(TestCase):
     command = "nuts.management.commands.fetch_current_broadcasts"
 
+    def setUp(self):
+        patcher = patch(
+            "nuts.nts.fetch_show",
+            side_effect=lambda alias: {
+                "show_alias": alias,
+                "name": "Show Name",
+                "description": "Show description",
+                "location_short": "LDN",
+                "location_long": "London",
+                "brand": {},
+            },
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     @patch(f"{command}.healthchecks.ping")
     @patch(f"{command}.get_current_broadcasts")
     def test_pings_success_after_saving(self, mock_fetch, mock_ping):
@@ -143,3 +158,67 @@ class FetchCurrentBroadcastsHealthcheckTests(TestCase):
             call_command("fetch_current_broadcasts")
 
         self.assertEqual(mock_ping.call_args_list[-1].args, ("fail",))
+
+    @patch(f"{command}.healthchecks.ping")
+    @patch(f"{command}.get_current_broadcasts")
+    def test_show_name_comes_from_the_show_not_the_episode(self, mock_fetch, mock_ping):
+        from nuts.models import Show
+
+        broadcast = make_broadcast(show_alias="dancing-2026")
+        broadcast.embeds.details.name = "AN EPISODE NAME"
+        mock_fetch.return_value = [broadcast]
+
+        call_command("fetch_current_broadcasts")
+
+        show = Show.objects.get(show_alias="dancing-2026")
+        self.assertEqual(show.name, "Show Name")
+        self.assertEqual(show.description, "Show description")
+
+
+class FetchShowBrandsTests(TestCase):
+    command = "nuts.management.commands.fetch_show_brands"
+
+    def pages(self, *results):
+        responses = []
+        for page in results:
+            response = MagicMock()
+            response.json.return_value = {"results": page}
+            responses.append(response)
+        return responses
+
+    @patch(f"{command}.requests.get")
+    def test_backfills_brand_from_series_listing(self, mock_get):
+        from nuts.models import Show
+
+        Show.objects.create(name="Dancing", show_alias="dancing-2026")
+        Show.objects.create(name="Sofie K", show_alias="sofie-k")
+        mock_get.side_effect = self.pages(
+            [
+                {"show_alias": "dancing-2026", "brand": {"title": "Supporter Radio"}},
+                {"show_alias": "sofie-k", "brand": {}},
+            ],
+            [],
+        )
+
+        call_command("fetch_show_brands")
+
+        self.assertEqual(
+            Show.objects.get(show_alias="dancing-2026").brand,
+            {"title": "Supporter Radio"},
+        )
+        self.assertEqual(Show.objects.get(show_alias="sofie-k").brand, {})
+        self.assertEqual(mock_get.call_count, 2)
+
+    @patch(f"{command}.requests.get")
+    def test_dry_run_does_not_save(self, mock_get):
+        from nuts.models import Show
+
+        Show.objects.create(name="Dancing", show_alias="dancing-2026")
+        mock_get.side_effect = self.pages(
+            [{"show_alias": "dancing-2026", "brand": {"title": "Supporter Radio"}}],
+            [],
+        )
+
+        call_command("fetch_show_brands", "--dry-run")
+
+        self.assertEqual(Show.objects.get(show_alias="dancing-2026").brand, {})

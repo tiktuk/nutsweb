@@ -51,6 +51,7 @@ class ShowSchema(ModelSchema):
             "location_short",
             "location_long",
             "intensity",
+            "brand",
         ]
 
     @staticmethod
@@ -66,6 +67,7 @@ class EpisodeSchema(ModelSchema):
         fields = [
             "id",
             "broadcast_title",
+            "description",
             "episode_alias",
             "status",
             "start_timestamp",
