@@ -210,3 +210,68 @@ class EpisodeDescriptionTests(TestCase):
         call_command("fetch_supporter_radio", "--max-pages", "10", "--refresh")
 
         self.assertEqual(Episode.objects.get(episode_alias="ep-1").description, "Filled.")
+
+
+
+class ExportImportTests(TestCase):
+    def test_export_then_import_round_trips(self):
+        import json
+        import tempfile
+
+        from django.core.management import call_command
+        from nuts.models import Episode, Genre, Media, Mood, Show
+
+        show = Show.objects.create(
+            name="Supporter Radio: Dancing",
+            show_alias="dancing-2026",
+            description="series",
+            brand={"title": "Supporter Radio"},
+        )
+        genre = Genre.objects.create(id="genres-jazz-modal", value="Modal")
+        mood = Mood.objects.create(id="moods-no-talkin", value="No Talkin")
+        episode = Episode.objects.create(
+            show=show,
+            episode_alias="dancing-2026-ep1",
+            broadcast_title="ep1",
+            description="desc",
+            start_timestamp="2026-09-07T05:00:00+00:00",
+            end_timestamp="2026-09-07T05:00:00+00:00",
+            broadcast="2026-09-07T05:00:00+00:00",
+        )
+        episode.genres.add(genre)
+        episode.moods.add(mood)
+        Media.objects.create(
+            episode=episode,
+            background_large="bg",
+            background_medium_large="bg",
+            background_medium="bg",
+            background_small="bg",
+            background_thumb="bg",
+            picture_large="p",
+            picture_medium_large="p",
+            picture_medium="p",
+            picture_small="p",
+            picture_thumb="p",
+        )
+
+        with tempfile.NamedTemporaryFile(suffix=".json") as f:
+            call_command("export_supporter_radio", f.name)
+            data = json.load(open(f.name))
+            self.assertEqual(data["shows"][0]["episodes"][0]["description"], "desc")
+
+            Episode.objects.all().delete()
+            Show.objects.all().delete()
+            Genre.objects.all().delete()
+            Mood.objects.all().delete()
+
+            call_command("import_supporter_radio", f.name)
+            self.assertEqual(Show.objects.count(), 1)
+            self.assertEqual(Episode.objects.count(), 1)
+            self.assertEqual(Episode.objects.get().description, "desc")
+            self.assertEqual(Episode.objects.get().genres.first().value, "Modal")
+            self.assertEqual(Episode.objects.get().moods.first().value, "No Talkin")
+            self.assertEqual(Show.objects.get().brand["title"], "Supporter Radio")
+
+            # idempotent
+            call_command("import_supporter_radio", f.name)
+            self.assertEqual(Episode.objects.count(), 1)
